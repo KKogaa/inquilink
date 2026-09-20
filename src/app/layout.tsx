@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
-import { ClerkProvider, Show, SignInButton, UserButton } from "@clerk/nextjs";
+import { ClerkProvider, Show, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
 import { esES } from "@clerk/localizations";
 import "./globals.css";
 
@@ -22,12 +22,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <ClerkProvider localization={esES}>
-      <html
-        lang="es-PE"
-        className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-      >
-        <body className="min-h-full flex flex-col bg-background text-foreground">
+    <html
+      lang="es-PE"
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+    >
+      <body className="min-h-full flex flex-col bg-background text-foreground">
+        <ClerkProvider localization={esES}>
           <header className="border-b border-black/10 dark:border-white/15">
             <nav className="mx-auto flex max-w-5xl items-center gap-6 px-6 py-4">
               <Link href="/" className="font-semibold tracking-tight">
@@ -46,13 +46,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                       Iniciar sesion
                     </button>
                   </SignInButton>
+                  <SignUpButton mode="modal">
+                    <button className="rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background">
+                      Crear cuenta
+                    </button>
+                  </SignUpButton>
                 </Show>
               </div>
             </nav>
           </header>
           <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-8">{children}</main>
-        </body>
-      </html>
-    </ClerkProvider>
+        </ClerkProvider>
+      </body>
+    </html>
   );
 }

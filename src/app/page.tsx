@@ -2,7 +2,7 @@ import Link from "next/link";
 import { SignOutButton } from "@clerk/nextjs";
 import { generateChargesForPeriod } from "./actions";
 import { PaymentForm } from "@/components/payment-form";
-import { getOwner } from "@/lib/auth";
+import { requireOwner, UnauthorizedError } from "@/lib/auth";
 import { StatusBadge } from "@/components/status-badge";
 import { PAYMENT_METHOD_LABEL, type PaymentMethod, type Currency } from "@/lib/domain";
 import { formatMoney } from "@/lib/money";
@@ -21,9 +21,14 @@ import {
 } from "@/lib/queries";
 
 export default async function DashboardPage({ searchParams }: PageProps<"/">) {
-  // El proxy ya exige sesion; aqui solo puede fallar la lista blanca de correos.
-  const owner = await getOwner();
-  if (!owner) return <NoAccess />;
+  // requireOwner redirige a /sign-in si no hay sesion. El unico error que atajamos
+  // aqui es el de lista blanca: cualquier otro (incluida la redireccion) debe subir.
+  try {
+    await requireOwner();
+  } catch (error) {
+    if (error instanceof UnauthorizedError) return <NoAccess />;
+    throw error;
+  }
 
   const { periodo, edificio } = await searchParams;
   const period = parsePeriodKey(String(periodo ?? "")) ?? currentPeriod();

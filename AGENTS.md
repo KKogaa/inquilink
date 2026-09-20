@@ -32,6 +32,9 @@ Lee el README para el modelo de datos y los scripts.
   el proxy no basta, las actions son alcanzables por POST directo.
 - **Auth con Clerk Core 3**: no existen `<SignedIn>` / `<SignedOut>` / `<Protect>`, se usa
   `<Show when="signed-in">`. El middleware vive en `src/proxy.ts` (Next 16 renombro
-  `middleware.ts` a `proxy.ts`).
+  `middleware.ts` a `proxy.ts`) y **no protege por ruta**: `createRouteMatcher` esta obsoleto.
+- **Cada pagina nueva empieza con `await requireOwner()`**, igual que las actions. Sin eso la
+  pagina queda publica. No envuelvas `requireOwner()` en un catch generico: la redireccion a
+  `/sign-in` viaja como excepcion. Ataja solo `UnauthorizedError`.
 - Despues de tocar `prisma/schema.prisma`: `npm run db:migrate` y `npm run db:generate`.
 - Antes de dar por terminado un cambio: `npm run typecheck && npm run test && npm run lint`.

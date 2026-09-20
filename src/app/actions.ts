@@ -34,6 +34,7 @@ export async function registerPayment(formData: FormData): Promise<ActionResult>
   try {
     await requireOwner();
   } catch (error) {
+    // La falta de sesion la resuelve auth.protect(); esto es solo la lista blanca.
     if (error instanceof UnauthorizedError) return { ok: false, error: error.message };
     throw error;
   }

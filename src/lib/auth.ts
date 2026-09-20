@@ -12,6 +12,7 @@ function allowedEmails(): string[] {
     .filter(Boolean);
 }
 
+/** La cuenta tiene sesion pero no figura en la lista blanca. */
 export class UnauthorizedError extends Error {
   constructor(message = "No autorizado") {
     super(message);
@@ -20,12 +21,17 @@ export class UnauthorizedError extends Error {
 }
 
 /**
- * Exige sesion valida y, si hay lista blanca, que el correo este en ella.
- * Usar en cada pagina y Server Action: las actions son alcanzables por POST directo.
+ * Puerta unica de acceso. `auth.protect()` manda a /sign-in a quien no tenga sesion
+ * (y responde 404 si la peticion no es de documento, como una Server Action).
+ *
+ * Va en **cada** pagina y Server Action: el proxy ya no protege por ruta, y ademas
+ * las actions son alcanzables por POST directo sin pasar por la UI.
+ *
+ * Ojo: `auth.protect()` redirige lanzando un error especial de Next, asi que quien
+ * llame a esto no debe envolverlo en un catch generico. Captura solo UnauthorizedError.
  */
 export async function requireOwner(): Promise<{ userId: string; email: string | null }> {
-  const { userId } = await auth();
-  if (!userId) throw new UnauthorizedError();
+  const { userId } = await auth.protect();
 
   const list = allowedEmails();
   const user = await currentUser();
@@ -36,13 +42,4 @@ export async function requireOwner(): Promise<{ userId: string; email: string | 
   }
 
   return { userId, email };
-}
-
-/** Igual que requireOwner pero sin lanzar: para decidir que mostrar en la UI. */
-export async function getOwner() {
-  try {
-    return await requireOwner();
-  } catch {
-    return null;
-  }
 }

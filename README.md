@@ -27,9 +27,10 @@ Sin claves de Clerk validas la app no arranca: toda ruta distinta de `/sign-in` 
 
 ## Autenticacion
 
-1. Crea una aplicacion en [dashboard.clerk.com](https://dashboard.clerk.com) y copia
-   `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` y `CLERK_SECRET_KEY` a tu `.env`.
-   (`npx clerk@latest init` tambien genera claves de desarrollo temporales.)
+1. `clerk auth login` y luego `clerk init` escriben las claves en `.env` y enlazan el
+   proyecto con la aplicacion de Clerk. Tambien puedes copiarlas a mano desde
+   [dashboard.clerk.com](https://dashboard.clerk.com).
+   Verifica el estado en cualquier momento con `clerk doctor`.
 2. **Restringe el registro.** Cualquiera puede crear cuenta por defecto. Dos candados,
    conviene poner los dos:
    - En el panel de Clerk: *User & Authentication → Restrictions → Sign-up mode: Restricted*,
@@ -39,10 +40,14 @@ Sin claves de Clerk validas la app no arranca: toda ruta distinta de `/sign-in` 
 
 Como esta armado:
 
-- `src/proxy.ts` (antes `middleware.ts`; Next 16 lo renombro) corre `clerkMiddleware` y
-  llama `auth.protect()` en todo lo que no sea `/sign-in` ni `/sign-up`.
-- `requireOwner()` en `src/lib/auth.ts` revalida sesion y lista blanca **dentro** de cada
-  Server Action, porque las actions se pueden invocar con un POST directo sin pasar por la UI.
+- `src/proxy.ts` (antes `middleware.ts`; Next 16 lo renombro) solo adjunta el contexto de
+  Clerk. **No protege por ruta**: Clerk marco `createRouteMatcher` como obsoleto porque el
+  patron de rutas puede desalinearse de como Next resuelve las peticiones.
+- La proteccion vive en cada recurso: `requireOwner()` (`src/lib/auth.ts`) corre al inicio de
+  cada pagina y cada Server Action. Hace `auth.protect()` (manda a `/sign-in` si no hay sesion)
+  y despues valida la lista blanca. **Toda pagina nueva debe llamarlo**, si no queda publica.
+- `requireOwner()` redirige lanzando un error especial de Next: quien lo llame no debe
+  envolverlo en un `catch` generico, solo atajar `UnauthorizedError`.
 - Los datos no estan asociados a un usuario: cualquier cuenta permitida ve todo. Si algun dia
   entra mas de un propietario, hay que agregar `ownerId` a `Property` y filtrar por el.
 
