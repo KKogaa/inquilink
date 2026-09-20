@@ -39,3 +39,15 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/src/generated/prisma
+
+# base de datos local (DATABASE_URL se resuelve desde la raiz del proyecto)
+*.db
+*.db-journal
+
+# skills que genera `prisma init`, se regeneran solas
+/.agents/
+/.windsurf/
+/.claude/skills/
+/skills-lock.json

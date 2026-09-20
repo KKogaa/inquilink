@@ -1,0 +1,140 @@
+// Inquilink — arrendamientos y pagos.
+// Docs: https://pris.ly/d/prisma-schema
+//
+// Convenciones:
+// - El dinero se guarda en centimos (Int) para evitar errores de coma flotante.
+// - SQLite no soporta enums: los campos "tipo"/"estado" son String validados en src/lib/domain.ts.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+/// Edificio o casa que agrupa una o varias unidades.
+model Property {
+  id        String   @id @default(cuid())
+  name      String
+  address   String
+  district  String?
+  city      String   @default("Lima")
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  units   Unit[]
+  tenants Tenant[]
+}
+
+/// Departamento o espacio arrendable dentro de una propiedad.
+model Unit {
+  id         String   @id @default(cuid())
+  propertyId String
+  label      String
+  floor      Int?
+  bedrooms   Int?
+  area       Float?
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  leases   Lease[]
+
+  @@unique([propertyId, label])
+  @@index([propertyId])
+}
+
+/// Inquilino: persona natural o empresa que paga el alquiler.
+/// Pertenece a un edificio: cada propiedad maneja su propio padron de inquilinos.
+/// La misma persona alquilando en dos edificios son dos filas, una por edificio.
+model Tenant {
+  id         String   @id @default(cuid())
+  propertyId String
+  fullName   String
+  docType    String   @default("DNI") // DNI | CE | PASAPORTE | RUC
+  docNumber  String?
+  phone      String?
+  email      String?
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  leases   Lease[]
+
+  @@unique([propertyId, docType, docNumber])
+  @@index([propertyId])
+}
+
+/// Contrato de alquiler entre una unidad y un inquilino.
+model Lease {
+  id           String    @id @default(cuid())
+  unitId       String
+  tenantId     String
+  startDate    DateTime
+  endDate      DateTime?
+  rentCents    Int
+  currency     String    @default("PEN") // PEN | USD
+  dueDay       Int       @default(1) // dia del mes en que vence el alquiler
+  depositCents Int       @default(0)
+  status       String    @default("ACTIVE") // ACTIVE | ENDED | PENDING
+  notes        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  unit     Unit      @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  charges  Charge[]
+  payments Payment[]
+
+  @@index([unitId])
+  @@index([tenantId])
+  @@index([status])
+}
+
+/// Obligacion de pago de un periodo (alquiler del mes, mantenimiento, mora, etc.).
+model Charge {
+  id          String   @id @default(cuid())
+  leaseId     String
+  type        String   @default("RENT") // RENT | MAINTENANCE | UTILITIES | LATE_FEE | OTHER
+  periodYear  Int
+  periodMonth Int // 1-12
+  dueDate     DateTime
+  amountCents Int
+  currency    String   @default("PEN")
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  lease    Lease     @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  payments Payment[]
+
+  @@unique([leaseId, type, periodYear, periodMonth])
+  @@index([dueDate])
+}
+
+/// Pago recibido. Puede cubrir parcialmente un cargo; el saldo se calcula sumando pagos.
+model Payment {
+  id          String   @id @default(cuid())
+  leaseId     String
+  chargeId    String?
+  paidAt      DateTime
+  amountCents Int
+  currency    String   @default("PEN")
+  method      String   @default("TRANSFER") // CASH | TRANSFER | YAPE | PLIN | DEPOSIT | OTHER
+  reference   String? // numero de operacion / voucher
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  lease  Lease   @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  charge Charge? @relation(fields: [chargeId], references: [id], onDelete: SetNull)
+
+  @@index([leaseId])
+  @@index([chargeId])
+  @@index([paidAt])
+}

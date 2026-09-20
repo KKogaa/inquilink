@@ -1,36 +1,120 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Inquilink
 
-## Getting Started
+Control de alquileres y pagos de inquilinos para departamentos en Peru.
+Maneja varios edificios a la vez, y cada edificio lleva su propio padron de inquilinos.
 
-First, run the development server:
+## Stack
+
+- **Next.js 16** (App Router, Server Components, Server Actions) + TypeScript
+- **Tailwind CSS 4**
+- **Prisma 7** sobre **SQLite** en desarrollo (driver adapter `better-sqlite3`)
+- **Clerk** para autenticacion (Core 3, UI en espanol)
+- **Zod** para validar formularios, **Vitest** para las pruebas de logica
+
+## Puesta en marcha
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env
+# pega tus claves de Clerk en .env (ver "Autenticacion")
+npm run db:migrate    # crea dev.db en la raiz y aplica migraciones
+npm run db:seed       # datos de ejemplo
+npm run dev           # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Sin claves de Clerk validas la app no arranca: toda ruta distinta de `/sign-in` y
+`/sign-up` exige sesion.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Autenticacion
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Crea una aplicacion en [dashboard.clerk.com](https://dashboard.clerk.com) y copia
+   `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` y `CLERK_SECRET_KEY` a tu `.env`.
+   (`npx clerk@latest init` tambien genera claves de desarrollo temporales.)
+2. **Restringe el registro.** Cualquiera puede crear cuenta por defecto. Dos candados,
+   conviene poner los dos:
+   - En el panel de Clerk: *User & Authentication → Restrictions → Sign-up mode: Restricted*,
+     e invita tu propio correo.
+   - En `.env`: `INQUILINK_ALLOWED_EMAILS="tucorreo@ejemplo.com"`. Si la lista esta vacia,
+     cualquier cuenta autenticada entra.
 
-## Learn More
+Como esta armado:
 
-To learn more about Next.js, take a look at the following resources:
+- `src/proxy.ts` (antes `middleware.ts`; Next 16 lo renombro) corre `clerkMiddleware` y
+  llama `auth.protect()` en todo lo que no sea `/sign-in` ni `/sign-up`.
+- `requireOwner()` en `src/lib/auth.ts` revalida sesion y lista blanca **dentro** de cada
+  Server Action, porque las actions se pueden invocar con un POST directo sin pasar por la UI.
+- Los datos no estan asociados a un usuario: cualquier cuenta permitida ve todo. Si algun dia
+  entra mas de un propietario, hay que agregar `ownerId` a `Property` y filtrar por el.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Scripts
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Script | Descripcion |
+| --- | --- |
+| `npm run dev` | Servidor de desarrollo |
+| `npm run build` / `npm start` | Build y servidor de produccion |
+| `npm run db:migrate` | Crear/aplicar migraciones (`prisma migrate dev`) |
+| `npm run db:generate` | Regenerar Prisma Client en `src/generated/prisma` |
+| `npm run db:studio` | Explorar la base en Prisma Studio |
+| `npm run db:seed` | Cargar datos de ejemplo |
+| `npm run test` | Pruebas unitarias (Vitest) |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | ESLint |
 
-## Deploy on Vercel
+## Modelo de datos
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```
+Property (edificio)
+  ├─ Unit (departamento)
+  │    └─ Lease (contrato: unidad + inquilino + alquiler + dia de vencimiento)
+  │         ├─ Charge (cargo del mes: alquiler, mantenimiento, mora, ...)
+  │         │    └─ Payment (pago imputado al cargo)
+  │         └─ Payment (pago sin cargo asociado, ej. adelanto)
+  └─ Tenant (inquilino del edificio: DNI / CE / PASAPORTE / RUC)
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Decisiones:
+
+- **Cada inquilino pertenece a un edificio** (`Tenant.propertyId`). Los edificios no comparten
+  padron: si la misma persona alquila en dos edificios, son dos fichas, una por edificio. Por eso
+  el documento es unico por edificio (`@@unique([propertyId, docType, docNumber])`) y no global.
+- **Un contrato no puede cruzar edificios.** La base no puede expresar esa regla, asi que la
+  impone `createLease()` en `src/lib/queries.ts`; toda alta de contrato debe pasar por ahi.
+- **Las consultas del tablero aceptan un filtro de edificio** (`PropertyScope`). Sin filtro se ve
+  todo, agrupado por edificio y con subtotales por edificio y moneda.
+- **El dinero se guarda en centimos** (`Int`, campos `*Cents`). Nada de floats.
+- **Monedas PEN y USD** conviven; los totales nunca se suman entre monedas.
+- **SQLite no tiene enums**: los campos de tipo/estado son `String` y las opciones
+  validas viven en `src/lib/domain.ts` (con esquemas Zod y etiquetas en espanol).
+- **El estado de cobranza se deriva**, no se guarda: `chargeStatus()` compara lo
+  cobrado contra lo pagado y la fecha de vencimiento.
+- **Los cargos del mes se generan con `generateRentCharges()`** y la operacion es
+  idempotente, asi que se puede volver a ejecutar sin duplicar.
+
+## Estructura
+
+```
+prisma/schema.prisma     modelo de datos y migraciones
+prisma/seed.ts           datos de ejemplo
+src/proxy.ts             clerkMiddleware: exige sesion en toda ruta privada
+src/app/page.tsx         tablero de cobranza del mes
+src/app/actions.ts       Server Actions (registrar pago, generar cargos)
+src/app/sign-in          pantalla de acceso de Clerk
+src/lib/auth.ts          requireOwner(): sesion + lista blanca de correos
+src/lib/db.ts            Prisma Client (singleton para dev)
+src/lib/domain.ts        tipos, opciones validas y estado de cobranza
+src/lib/money.ts         centimos y formato es-PE
+src/lib/period.ts        periodos mensuales y vencimientos
+src/lib/queries.ts       consultas del tablero (con filtro de edificio), cargos y alta de contratos
+```
+
+## Pasar a Postgres
+
+1. Cambia `provider = "postgresql"` en `prisma/schema.prisma`.
+2. Instala `@prisma/adapter-pg pg` y usa `PrismaPg` en `src/lib/db.ts`.
+3. Apunta `DATABASE_URL` a la base y corre `npm run db:migrate`.
+
+## Pendiente
+
+- ABM de edificios, unidades, inquilinos y contratos desde la web (hoy solo entran por el seed).
+- Recibos en PDF y recordatorios de vencimiento.
+- Historial por inquilino y reporte anual.

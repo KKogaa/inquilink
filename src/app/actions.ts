@@ -1,0 +1,94 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { currencySchema, paymentMethodSchema } from "@/lib/domain";
+import { parseAmountToCents } from "@/lib/money";
+import { generateRentCharges } from "@/lib/queries";
+import { parsePeriodKey } from "@/lib/period";
+
+const periodSchema = z.string().transform((value, ctx) => {
+  const period = parsePeriodKey(value);
+  if (!period) {
+    ctx.addIssue({ code: "custom", message: "Periodo invalido" });
+    return z.NEVER;
+  }
+  return period;
+});
+
+const paymentSchema = z.object({
+  leaseId: z.string().min(1),
+  paidAt: z.iso.date(),
+  amount: z.string().min(1),
+  currency: currencySchema,
+  method: paymentMethodSchema,
+  reference: z.string().trim().optional(),
+  period: periodSchema,
+});
+
+export type ActionResult = { ok: true } | { ok: false; error: string };
+
+export async function registerPayment(formData: FormData): Promise<ActionResult> {
+  try {
+    await requireOwner();
+  } catch (error) {
+    if (error instanceof UnauthorizedError) return { ok: false, error: error.message };
+    throw error;
+  }
+
+  const parsed = paymentSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos invalidos" };
+  }
+  const { leaseId, paidAt, amount, currency, method, reference, period } = parsed.data;
+
+  let amountCents: number;
+  try {
+    amountCents = parseAmountToCents(amount);
+  } catch (error) {
+    return { ok: false, error: (error as Error).message };
+  }
+
+  // El pago se imputa al cargo de alquiler del periodo, si ya existe.
+  const charge = await db.charge.findUnique({
+    where: {
+      leaseId_type_periodYear_periodMonth: {
+        leaseId,
+        type: "RENT",
+        periodYear: period.year,
+        periodMonth: period.month,
+      },
+    },
+  });
+
+  await db.payment.create({
+    data: {
+      leaseId,
+      chargeId: charge?.id ?? null,
+      paidAt: new Date(paidAt),
+      amountCents,
+      currency,
+      method,
+      reference: reference || null,
+    },
+  });
+
+  revalidatePath("/");
+  return { ok: true };
+}
+
+/** Invocada directamente desde un <form>, por eso no devuelve valor. */
+export async function generateChargesForPeriod(formData: FormData): Promise<void> {
+  await requireOwner();
+
+  const period = parsePeriodKey(String(formData.get("period") ?? ""));
+  if (!period) return;
+
+  // Sin propertyId genera los cargos de todos los edificios.
+  const propertyId = String(formData.get("propertyId") ?? "") || undefined;
+
+  await generateRentCharges(period, { propertyId });
+  revalidatePath("/");
+}
