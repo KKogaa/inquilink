@@ -73,7 +73,8 @@ Property (edificio)
   │    └─ Lease (contrato: unidad + inquilino + alquiler + dia de vencimiento)
   │         ├─ Charge (cargo del mes: alquiler, mantenimiento, mora, ...)
   │         │    └─ Payment (pago imputado al cargo)
-  │         └─ Payment (pago sin cargo asociado, ej. adelanto)
+  │         ├─ Payment (pago sin cargo asociado)
+  │         └─ DepositMovement (garantia: recibida / devuelta / retenida)
   └─ Tenant (inquilino del edificio: DNI / CE / PASAPORTE / RUC)
 ```
 
@@ -94,6 +95,43 @@ Decisiones:
   cobrado contra lo pagado y la fecha de vencimiento.
 - **Los cargos del mes se generan con `generateRentCharges()`** y la operacion es
   idempotente, asi que se puede volver a ejecutar sin duplicar.
+- **La garantia y el mes adelantado se tratan distinto**, aunque se cobren el mismo dia:
+  ver la seccion siguiente.
+
+## Garantia y mes por adelantado
+
+Al firmar, el inquilino suele entregar dos cosas. Son plata distinta y el sistema las
+trata distinto:
+
+- **Mes por adelantado** (`Lease.advanceCents`): es ingreso. Es el alquiler del primer
+  periodo del contrato, asi que se registra como un `Payment` normal imputado a ese cargo
+  y cuenta en la cobranza.
+- **Garantia** (`Lease.depositCents`): **no** es ingreso, es plata ajena en custodia que
+  normalmente hay que devolver. Por eso no es un `Payment`: vive en `DepositMovement`, y
+  nunca entra en los totales de cobranza del mes.
+
+Cada movimiento de garantia es `RECEIVED` (la entrego), `REFUNDED` (se la devolvimos) o
+`RETAINED` (nos la quedamos, con su motivo). El saldo en custodia es
+`recibido - devuelto - retenido` (`depositHeldCents()`).
+
+`startLease()` hace el alta completa: crea el contrato, registra la garantia recibida y
+carga el mes adelantado como pago del primer periodo.
+
+### Cuando se devuelve
+
+La garantia se devuelve **si el inquilino se va en su fecha**. `depositSettlement()`
+propone la liquidacion a partir de tres datos del contrato:
+
+- `endDate`: irse antes del fin pactado es salida anticipada, y la garantia queda retenida.
+- `noticeDays` (por defecto 30) y `noticeGivenAt`: sin preaviso suficiente, tambien se retiene.
+- La deuda acumulada de alquiler se descuenta de lo que se devuelve, aunque haya salido en fecha.
+
+Es una **propuesta**, no un movimiento: el dueno puede condonar la deuda o descontar danos
+que el sistema no conoce. Lo que vale es el `DepositMovement` que se registre.
+
+La salida se registra desde el tablero ("Salida del inquilino"): guarda `movedOutAt` y
+`noticeGivenAt`, y pasa el contrato a `ENDED`. Los contratos terminados con saldo en
+custodia siguen apareciendo en el tablero hasta que la garantia quede liquidada.
 
 ## Estructura
 
@@ -102,14 +140,14 @@ prisma/schema.prisma     modelo de datos y migraciones
 prisma/seed.ts           datos de ejemplo
 src/proxy.ts             clerkMiddleware: exige sesion en toda ruta privada
 src/app/page.tsx         tablero de cobranza del mes
-src/app/actions.ts       Server Actions (registrar pago, generar cargos)
+src/app/actions.ts       Server Actions (pagos, cargos, garantia, salida del inquilino)
 src/app/sign-in          pantalla de acceso de Clerk
 src/lib/auth.ts          requireOwner(): sesion + lista blanca de correos
 src/lib/db.ts            Prisma Client (singleton para dev)
-src/lib/domain.ts        tipos, opciones validas y estado de cobranza
+src/lib/domain.ts        tipos, opciones validas, estado de cobranza y reglas de la garantia
 src/lib/money.ts         centimos y formato es-PE
 src/lib/period.ts        periodos mensuales y vencimientos
-src/lib/queries.ts       consultas del tablero (con filtro de edificio), cargos y alta de contratos
+src/lib/queries.ts       consultas del tablero (con filtro de edificio), cargos, garantias y alta de contratos
 ```
 
 ## Pasar a Postgres

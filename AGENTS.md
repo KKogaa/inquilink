@@ -18,7 +18,14 @@ Lee el README para el modelo de datos y los scripts.
 - **Multi-edificio.** Los inquilinos cuelgan de un edificio (`Tenant.propertyId`), no son globales.
   Toda consulta nueva del tablero acepta `PropertyScope` y toda vista agrupa o filtra por edificio.
 - **Contratos dentro de un mismo edificio.** Crea contratos con `createLease()`, que valida
-  unidad e inquilino con `assertSameProperty()`. No uses `db.lease.create()` directo.
+  unidad e inquilino con `assertSameProperty()`. No uses `db.lease.create()` directo. Si el
+  contrato se firma cobrando garantia y/o mes adelantado, usa `startLease()`.
+- **La garantia no es ingreso.** Vive en `DepositMovement` (recibida / devuelta / retenida),
+  nunca en `Payment`, y no entra en los totales de cobranza. El saldo en custodia se calcula
+  con `depositHeldCents()`; que corresponda devolverla lo decide `depositSettlement()`.
+  Ojo: `Payment.method = "DEPOSIT"` es *deposito bancario*, no la garantia.
+- **El mes por adelantado si es ingreso**: es el pago del alquiler del primer periodo del
+  contrato, asi que se registra como `Payment` contra ese cargo.
 - **Dinero en centimos.** Los campos terminan en `Cents` y son `Int`. Convierte en los bordes
   con `parseAmountToCents` / `formatMoney` (`src/lib/money.ts`). Nunca uses `Float` para montos.
 - **Nunca sumes montos de distinta moneda.** Agrupa por `currency` (PEN / USD).

@@ -2,9 +2,14 @@ import { db } from "./db";
 import {
   assertSameProperty,
   chargeStatus,
+  depositHeldCents,
+  depositSettlement,
+  depositState,
   type ChargeStatus,
   type ChargeType,
   type Currency,
+  type DepositSettlement,
+  type DepositState,
 } from "./domain";
 import { dueDateFor, type Period } from "./period";
 
@@ -153,6 +158,9 @@ export async function createLease(input: {
   currency: Currency;
   dueDay: number;
   depositCents?: number;
+  advanceCents?: number;
+  signedAt?: Date | null;
+  noticeDays?: number;
   notes?: string | null;
 }) {
   const [unit, tenant] = await Promise.all([
@@ -172,7 +180,179 @@ export async function createLease(input: {
       currency: input.currency,
       dueDay: input.dueDay,
       depositCents: input.depositCents ?? 0,
+      advanceCents: input.advanceCents ?? 0,
+      signedAt: input.signedAt ?? null,
+      noticeDays: input.noticeDays ?? 30,
       notes: input.notes ?? null,
     },
   });
+}
+
+/**
+ * Alta de contrato con lo que se cobra el dia de la firma: la garantia entra al
+ * ledger de custodia y el mes por adelantado se registra como pago del alquiler
+ * del primer periodo, que es lo que realmente es.
+ */
+export async function startLease(
+  input: Parameters<typeof createLease>[0] & {
+    signedAt: Date;
+    depositReceived?: boolean;
+    advancePaid?: boolean;
+    method?: string;
+  },
+) {
+  const lease = await createLease(input);
+  const period = { year: input.startDate.getUTCFullYear(), month: input.startDate.getUTCMonth() + 1 };
+  const method = input.method ?? "TRANSFER";
+
+  if (input.depositReceived && lease.depositCents > 0) {
+    await db.depositMovement.create({
+      data: {
+        leaseId: lease.id,
+        type: "RECEIVED",
+        occurredAt: input.signedAt,
+        amountCents: lease.depositCents,
+        currency: lease.currency,
+        method,
+        reason: "Garantia entregada a la firma del contrato",
+      },
+    });
+  }
+
+  if (input.advancePaid && lease.advanceCents > 0) {
+    // El adelanto necesita el cargo del primer mes para imputarse contra el.
+    const charge = await db.charge.upsert({
+      where: {
+        leaseId_type_periodYear_periodMonth: {
+          leaseId: lease.id,
+          type: "RENT",
+          periodYear: period.year,
+          periodMonth: period.month,
+        },
+      },
+      update: {},
+      create: {
+        leaseId: lease.id,
+        type: "RENT",
+        periodYear: period.year,
+        periodMonth: period.month,
+        dueDate: dueDateFor(period, lease.dueDay),
+        amountCents: lease.rentCents,
+        currency: lease.currency,
+      },
+    });
+
+    await db.payment.create({
+      data: {
+        leaseId: lease.id,
+        chargeId: charge.id,
+        paidAt: input.signedAt,
+        amountCents: lease.advanceCents,
+        currency: lease.currency,
+        method,
+        reference: "Mes adelantado (firma)",
+      },
+    });
+  }
+
+  return lease;
+}
+
+export type DepositRow = {
+  leaseId: string;
+  propertyId: string;
+  propertyName: string;
+  unitLabel: string;
+  tenantName: string;
+  currency: Currency;
+  agreedCents: number;
+  heldCents: number;
+  advanceCents: number;
+  advancePaidCents: number;
+  debtCents: number;
+  endDate: Date | null;
+  noticeGivenAt: Date | null;
+  movedOutAt: Date | null;
+  state: DepositState;
+  /** Solo cuando el inquilino ya se fue: cuanto devolver y cuanto retener. */
+  settlement: DepositSettlement | null;
+};
+
+/**
+ * Garantias y mes adelantado por contrato. Incluye los contratos terminados que
+ * todavia tienen saldo en custodia: son justamente los que hay que devolver.
+ */
+export async function getDepositRows(scope: PropertyScope = {}): Promise<DepositRow[]> {
+  const leases = await db.lease.findMany({
+    where: {
+      status: { in: ["ACTIVE", "PENDING", "ENDED"] },
+      ...(scope.propertyId ? { unit: { propertyId: scope.propertyId } } : {}),
+    },
+    include: {
+      unit: { include: { property: true } },
+      tenant: true,
+      depositMovements: true,
+      charges: { include: { payments: true } },
+    },
+    orderBy: [{ unit: { property: { name: "asc" } } }, { unit: { label: "asc" } }],
+  });
+
+  const rows = leases.map((lease): DepositRow => {
+    const heldCents = depositHeldCents(lease.depositMovements);
+
+    // Deuda acumulada del contrato, no solo la del mes: es lo que la garantia cubre.
+    const debtCents = lease.charges.reduce((sum, charge) => {
+      const paid = charge.payments.reduce((acc, payment) => acc + payment.amountCents, 0);
+      return sum + Math.max(0, charge.amountCents - paid);
+    }, 0);
+
+    // El adelanto se imputa al alquiler del primer periodo del contrato.
+    const firstPeriod = {
+      year: lease.startDate.getUTCFullYear(),
+      month: lease.startDate.getUTCMonth() + 1,
+    };
+    const firstCharge = lease.charges.find(
+      (charge) =>
+        charge.type === "RENT" &&
+        charge.periodYear === firstPeriod.year &&
+        charge.periodMonth === firstPeriod.month,
+    );
+    const advancePaidCents = Math.min(
+      lease.advanceCents,
+      firstCharge?.payments.reduce((sum, payment) => sum + payment.amountCents, 0) ?? 0,
+    );
+
+    const movedOut = lease.movedOutAt !== null;
+
+    return {
+      leaseId: lease.id,
+      propertyId: lease.unit.propertyId,
+      propertyName: lease.unit.property.name,
+      unitLabel: lease.unit.label,
+      tenantName: lease.tenant.fullName,
+      currency: lease.currency as Currency,
+      agreedCents: lease.depositCents,
+      heldCents,
+      advanceCents: lease.advanceCents,
+      advancePaidCents,
+      debtCents,
+      endDate: lease.endDate,
+      noticeGivenAt: lease.noticeGivenAt,
+      movedOutAt: lease.movedOutAt,
+      state: depositState({ agreedCents: lease.depositCents, heldCents, movedOut }),
+      settlement: movedOut
+        ? depositSettlement({
+            heldCents,
+            debtCents,
+            endDate: lease.endDate,
+            noticeDays: lease.noticeDays,
+            noticeGivenAt: lease.noticeGivenAt,
+            movedOutAt: lease.movedOutAt,
+          })
+        : null,
+    };
+  });
+
+  // Un contrato terminado y ya liquidado no aporta nada al tablero.
+  return rows.filter((row) => row.state !== "SETTLED");
 }

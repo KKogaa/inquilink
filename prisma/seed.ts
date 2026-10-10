@@ -1,7 +1,7 @@
 /** Datos de ejemplo para desarrollo: `npm run db:seed`. */
 import { db } from "../src/lib/db";
 import { parseAmountToCents } from "../src/lib/money";
-import { createLease, generateRentCharges } from "../src/lib/queries";
+import { generateRentCharges, startLease } from "../src/lib/queries";
 import { addMonths, currentPeriod } from "../src/lib/period";
 
 type UnitSeed = { label: string; floor: number; bedrooms: number; area: number };
@@ -12,6 +12,9 @@ type LeaseSeed = {
   rent: string;
   currency: "PEN" | "USD";
   dueDay: number;
+  /** Por defecto se firma con un mes de garantia y un mes adelantado, ya cobrados. */
+  depositReceived?: boolean;
+  advancePaid?: boolean;
 };
 
 /** Cada edificio trae su propio padron de inquilinos y sus contratos. */
@@ -36,7 +39,15 @@ const BUILDINGS: {
     leases: [
       { unit: "101", tenant: "45678912", rent: "1800.00", currency: "PEN", dueDay: 5 },
       { unit: "202", tenant: "10293847", rent: "2400.00", currency: "PEN", dueDay: 1 },
-      { unit: "303", tenant: "20512345678", rent: "650.00", currency: "USD", dueDay: 10 },
+      // Firmo pero todavia no entrega la garantia: sale como "Por recibir".
+      {
+        unit: "303",
+        tenant: "20512345678",
+        rent: "650.00",
+        currency: "USD",
+        dueDay: 10,
+        depositReceived: false,
+      },
     ],
   },
   {
@@ -56,7 +67,53 @@ const BUILDINGS: {
   },
 ];
 
+/**
+ * Un contrato que ya termino, con la garantia todavia en custodia: es el caso que
+ * el tablero tiene que recordar, porque el inquilino se fue en fecha y hay que
+ * devolverle la plata.
+ */
+async function seedPastLease() {
+  const property = await db.property.findFirstOrThrow({ orderBy: { name: "asc" } });
+  const unit = await db.unit.findFirstOrThrow({ where: { propertyId: property.id } });
+  const tenant = await db.tenant.create({
+    data: {
+      propertyId: property.id,
+      fullName: "Rosa Chavez",
+      docType: "DNI",
+      docNumber: "44556677",
+      phone: "955666777",
+    },
+  });
+
+  const rentCents = parseAmountToCents("1600.00");
+  const lease = await startLease({
+    unitId: unit.id,
+    tenantId: tenant.id,
+    startDate: new Date(Date.UTC(new Date().getFullYear() - 1, 0, 1)),
+    signedAt: new Date(Date.UTC(new Date().getFullYear() - 1, 0, 1)),
+    endDate: new Date(Date.UTC(new Date().getFullYear(), 7, 31)),
+    rentCents,
+    currency: "PEN",
+    dueDay: 5,
+    depositCents: rentCents,
+    advanceCents: rentCents,
+    depositReceived: true,
+    advancePaid: true,
+  });
+
+  // Aviso con mas de 30 dias y entrego la unidad el ultimo dia del contrato.
+  await db.lease.update({
+    where: { id: lease.id },
+    data: {
+      status: "ENDED",
+      noticeGivenAt: new Date(Date.UTC(new Date().getFullYear(), 6, 15)),
+      movedOutAt: new Date(Date.UTC(new Date().getFullYear(), 7, 31)),
+    },
+  });
+}
+
 async function main() {
+  await db.depositMovement.deleteMany();
   await db.payment.deleteMany();
   await db.charge.deleteMany();
   await db.lease.deleteMany();
@@ -80,18 +137,26 @@ async function main() {
     const tenantByDoc = new Map(property.tenants.map((tenant) => [tenant.docNumber, tenant]));
 
     for (const lease of building.leases) {
-      // createLease valida que unidad e inquilino sean del mismo edificio.
-      await createLease({
+      const rentCents = parseAmountToCents(lease.rent);
+      // startLease valida que unidad e inquilino sean del mismo edificio y registra
+      // lo que se cobra el dia de la firma: garantia en custodia y mes adelantado.
+      await startLease({
         unitId: unitByLabel.get(lease.unit)!.id,
         tenantId: tenantByDoc.get(lease.tenant)!.id,
         startDate,
-        rentCents: parseAmountToCents(lease.rent),
+        signedAt: startDate,
+        rentCents,
         currency: lease.currency,
         dueDay: lease.dueDay,
-        depositCents: parseAmountToCents(lease.rent),
+        depositCents: rentCents,
+        advanceCents: rentCents,
+        depositReceived: lease.depositReceived ?? true,
+        advancePaid: lease.advancePaid ?? true,
       });
     }
   }
+
+  await seedPastLease();
 
   const period = currentPeriod();
   await generateRentCharges(addMonths(period, -1));
@@ -124,14 +189,16 @@ async function main() {
     });
   }
 
-  const [properties, units, tenants, leases] = await Promise.all([
+  const [properties, units, tenants, leases, deposits] = await Promise.all([
     db.property.count(),
     db.unit.count(),
     db.tenant.count(),
     db.lease.count(),
+    db.depositMovement.count(),
   ]);
   console.log(
-    `Seed listo: ${properties} edificios, ${units} unidades, ${tenants} inquilinos, ${leases} contratos.`,
+    `Seed listo: ${properties} edificios, ${units} unidades, ${tenants} inquilinos, ` +
+      `${leases} contratos, ${deposits} movimientos de garantia.`,
   );
 }
 

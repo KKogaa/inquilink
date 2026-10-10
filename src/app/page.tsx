@@ -3,7 +3,8 @@ import { SignOutButton } from "@clerk/nextjs";
 import { generateChargesForPeriod } from "./actions";
 import { PaymentForm } from "@/components/payment-form";
 import { requireOwner, UnauthorizedError } from "@/lib/auth";
-import { StatusBadge } from "@/components/status-badge";
+import { DepositMovementForm, MoveOutForm } from "@/components/deposit-forms";
+import { DepositBadge, StatusBadge } from "@/components/status-badge";
 import { PAYMENT_METHOD_LABEL, type PaymentMethod, type Currency } from "@/lib/domain";
 import { formatMoney } from "@/lib/money";
 import {
@@ -14,9 +15,11 @@ import {
   periodKey,
 } from "@/lib/period";
 import {
+  getDepositRows,
   getLeaseRowsForPeriod,
   getProperties,
   getRecentPayments,
+  type DepositRow,
   type LeaseRow,
 } from "@/lib/queries";
 
@@ -41,12 +44,30 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     : undefined;
   const scope = { propertyId: selectedId };
 
-  const [rows, payments] = await Promise.all([
+  const [rows, payments, deposits] = await Promise.all([
     getLeaseRowsForPeriod(period, scope),
     getRecentPayments(10, scope),
+    getDepositRows(scope),
   ]);
 
   const byProperty = groupByProperty(rows);
+  const today = new Date().toISOString().slice(0, 10);
+  const leaseGroups = byProperty.map((group) => ({
+    propertyName: group.propertyName,
+    leases: group.rows.map((row) => ({
+      id: row.leaseId,
+      label: `${row.unitLabel} — ${row.tenantName}`,
+    })),
+  }));
+  // La devolucion se registra cuando el contrato ya termino, asi que este selector
+  // no puede limitarse a los contratos activos como el de pagos.
+  const depositGroups = groupByProperty(deposits).map((group) => ({
+    propertyName: group.propertyName,
+    leases: group.rows.map((row) => ({
+      id: row.leaseId,
+      label: `${row.unitLabel} — ${row.tenantName}${row.movedOutAt ? " (salio)" : ""}`,
+    })),
+  }));
   const pendingCount = rows.filter((row) => row.status !== "PAID").length;
   const selected = properties.find((property) => property.id === selectedId);
 
@@ -117,20 +138,44 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
         )}
       </section>
 
+      <section className="flex flex-col gap-4">
+        <div>
+          <h2 className="text-lg font-medium">Garantias y mes adelantado</h2>
+          <p className="text-sm text-black/60 dark:text-white/60">
+            La garantia es plata en custodia, no ingreso: no entra en los totales de
+            arriba. Se devuelve si el inquilino se va en la fecha pactada y avisando con
+            el preaviso.
+          </p>
+        </div>
+        {deposits.length === 0 ? (
+          <EmptyState text="Ningun contrato tiene garantia pactada todavia." />
+        ) : (
+          <>
+            <DepositTable rows={deposits} />
+            <DepositTotals rows={deposits} />
+          </>
+        )}
+      </section>
+
+      <section className="grid gap-8 lg:grid-cols-2">
+        <div className="flex flex-col gap-3">
+          <h2 className="text-lg font-medium">Movimiento de garantia</h2>
+          <DepositMovementForm groups={depositGroups} today={today} />
+        </div>
+        <div className="flex flex-col gap-3">
+          <h2 className="text-lg font-medium">Salida del inquilino</h2>
+          <p className="text-sm text-black/60 dark:text-white/60">
+            Cierra el contrato con la fecha de entrega. Si el preaviso alcanza el plazo
+            pactado, el tablero propone devolver la garantia.
+          </p>
+          <MoveOutForm groups={leaseGroups} today={today} />
+        </div>
+      </section>
+
       <section className="grid gap-8 lg:grid-cols-2">
         <div className="flex flex-col gap-3">
           <h2 className="text-lg font-medium">Registrar pago</h2>
-          <PaymentForm
-            groups={byProperty.map((group) => ({
-              propertyName: group.propertyName,
-              leases: group.rows.map((row) => ({
-                id: row.leaseId,
-                label: `${row.unitLabel} — ${row.tenantName}`,
-              })),
-            }))}
-            periodKey={key}
-            today={new Date().toISOString().slice(0, 10)}
-          />
+          <PaymentForm groups={leaseGroups} periodKey={key} today={today} />
         </div>
 
         <div className="flex flex-col gap-3">
@@ -164,11 +209,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   );
 }
 
-type PropertyGroup = { propertyId: string; propertyName: string; rows: LeaseRow[] };
+type Placed = { propertyId: string; propertyName: string };
+type PropertyGroup<T extends Placed> = { propertyId: string; propertyName: string; rows: T[] };
 
 /** Agrupa los contratos por edificio conservando el orden que vino de la consulta. */
-function groupByProperty(rows: LeaseRow[]): PropertyGroup[] {
-  const groups = new Map<string, PropertyGroup>();
+function groupByProperty<T extends Placed>(rows: T[]): PropertyGroup<T>[] {
+  const groups = new Map<string, PropertyGroup<T>>();
   for (const row of rows) {
     const group = groups.get(row.propertyId) ?? {
       propertyId: row.propertyId,
@@ -268,6 +314,120 @@ function LeaseTable({ rows }: { rows: LeaseRow[] }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+function DepositTable({ rows }: { rows: DepositRow[] }) {
+  return (
+    <div className="overflow-x-auto rounded-lg border border-black/10 dark:border-white/15">
+      <table className="w-full text-left text-sm">
+        <thead className="bg-black/[0.03] text-xs uppercase tracking-wide dark:bg-white/[0.06]">
+          <tr>
+            <Th>Unidad</Th>
+            <Th>Inquilino</Th>
+            <Th className="text-right">Garantia pactada</Th>
+            <Th className="text-right">En custodia</Th>
+            <Th className="text-right">Mes adelantado</Th>
+            <Th>Estado</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.leaseId} className="border-t border-black/10 dark:border-white/15">
+              <Td className="font-medium">
+                {row.unitLabel}
+                <span className="block text-xs text-black/50 dark:text-white/50">
+                  {row.propertyName}
+                </span>
+              </Td>
+              <Td>{row.tenantName}</Td>
+              <Td className="text-right tabular-nums">
+                {formatMoney(row.agreedCents, row.currency)}
+              </Td>
+              <Td className="text-right tabular-nums">
+                {formatMoney(row.heldCents, row.currency)}
+                {row.heldCents < row.agreedCents && !row.movedOutAt && (
+                  <span className="block text-xs text-amber-600">
+                    falta {formatMoney(row.agreedCents - row.heldCents, row.currency)}
+                  </span>
+                )}
+              </Td>
+              <Td className="text-right tabular-nums">
+                {row.advanceCents === 0 ? (
+                  <span className="text-black/40 dark:text-white/40">—</span>
+                ) : (
+                  <>
+                    {formatMoney(row.advanceCents, row.currency)}
+                    <span
+                      className={`block text-xs ${
+                        row.advancePaidCents >= row.advanceCents
+                          ? "text-emerald-600"
+                          : "text-amber-600"
+                      }`}
+                    >
+                      {row.advancePaidCents >= row.advanceCents ? "cobrado" : "pendiente"}
+                    </span>
+                  </>
+                )}
+              </Td>
+              <Td>
+                <DepositBadge state={row.state} />
+                {row.settlement && <Settlement row={row} />}
+              </Td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Propuesta de liquidacion cuando el inquilino ya entrego la unidad. */
+function Settlement({ row }: { row: DepositRow }) {
+  const settlement = row.settlement!;
+  return (
+    <div className="mt-1 text-xs text-black/60 dark:text-white/60">
+      <div>
+        Salio el {formatDate(row.movedOutAt!)} ·{" "}
+        {settlement.onTime ? (
+          <span className="text-emerald-600">en fecha</span>
+        ) : (
+          <span className="text-rose-600">fuera de fecha</span>
+        )}
+      </div>
+      <div>
+        Devolver {formatMoney(settlement.refundCents, row.currency)}
+        {settlement.retainCents > 0 && (
+          <> · retener {formatMoney(settlement.retainCents, row.currency)}</>
+        )}
+      </div>
+      {settlement.reasons.map((reason) => (
+        <div key={reason}>· {reason}</div>
+      ))}
+    </div>
+  );
+}
+
+/** Cuanto dinero ajeno hay en custodia, por moneda. */
+function DepositTotals({ rows }: { rows: DepositRow[] }) {
+  const totals = new Map<Currency, { held: number; toRefund: number }>();
+  for (const row of rows) {
+    const entry = totals.get(row.currency) ?? { held: 0, toRefund: 0 };
+    entry.held += row.heldCents;
+    entry.toRefund += row.settlement?.refundCents ?? 0;
+    totals.set(row.currency, entry);
+  }
+
+  return (
+    <p className="text-sm text-black/60 dark:text-white/60">
+      {[...totals].map(([currency, entry], index) => (
+        <span key={currency}>
+          {index > 0 && " · "}
+          En custodia {formatMoney(entry.held, currency)}
+          {entry.toRefund > 0 && <> · por devolver {formatMoney(entry.toRefund, currency)}</>}
+        </span>
+      ))}
+    </p>
   );
 }
 

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { assertSameProperty, chargeStatus, CrossPropertyLeaseError } from "../domain";
+import {
+  assertSameProperty,
+  chargeStatus,
+  CrossPropertyLeaseError,
+  depositHeldCents,
+  depositSettlement,
+  depositState,
+} from "../domain";
 import { parseAmountToCents, formatMoney } from "../money";
 import { addMonths, dueDateFor, parsePeriodKey, periodKey } from "../period";
 
@@ -65,5 +72,102 @@ describe("assertSameProperty", () => {
 
   it("rechaza un contrato que cruza edificios", () => {
     expect(() => assertSameProperty("edificio-1", "edificio-2")).toThrow(CrossPropertyLeaseError);
+  });
+});
+
+describe("garantia", () => {
+  const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+
+  it("el saldo en custodia resta lo devuelto y lo retenido", () => {
+    expect(
+      depositHeldCents([
+        { type: "RECEIVED", amountCents: 180000 },
+        { type: "REFUNDED", amountCents: 100000 },
+        { type: "RETAINED", amountCents: 30000 },
+      ]),
+    ).toBe(50000);
+  });
+
+  it("distingue por recibir, incompleta y en custodia", () => {
+    const state = (heldCents: number) =>
+      depositState({ agreedCents: 180000, heldCents, movedOut: false });
+    expect(state(0)).toBe("PENDING");
+    expect(state(90000)).toBe("PARTIAL");
+    expect(state(180000)).toBe("HELD");
+  });
+
+  it("tras la salida queda por liquidar hasta que el saldo llega a cero", () => {
+    expect(depositState({ agreedCents: 180000, heldCents: 180000, movedOut: true })).toBe(
+      "TO_SETTLE",
+    );
+    expect(depositState({ agreedCents: 180000, heldCents: 0, movedOut: true })).toBe("SETTLED");
+  });
+
+  it("devuelve la garantia si cumplio el plazo y el preaviso", () => {
+    const result = depositSettlement({
+      heldCents: 180000,
+      debtCents: 0,
+      endDate: day("2026-12-31"),
+      noticeDays: 30,
+      noticeGivenAt: day("2026-11-20"),
+      movedOutAt: day("2026-12-31"),
+    });
+    expect(result.onTime).toBe(true);
+    expect(result.refundCents).toBe(180000);
+    expect(result.retainCents).toBe(0);
+  });
+
+  it("retiene la garantia si se va antes del fin del contrato", () => {
+    const result = depositSettlement({
+      heldCents: 180000,
+      debtCents: 0,
+      endDate: day("2026-12-31"),
+      noticeDays: 30,
+      noticeGivenAt: day("2026-08-01"),
+      movedOutAt: day("2026-10-31"),
+    });
+    expect(result.onTime).toBe(false);
+    expect(result.refundCents).toBe(0);
+    expect(result.retainCents).toBe(180000);
+    expect(result.reasons).toContain("Se fue antes del fin del contrato");
+  });
+
+  it("retiene la garantia si no aviso con el preaviso pactado", () => {
+    const result = depositSettlement({
+      heldCents: 180000,
+      debtCents: 0,
+      endDate: day("2026-12-31"),
+      noticeDays: 30,
+      noticeGivenAt: day("2026-12-20"),
+      movedOutAt: day("2026-12-31"),
+    });
+    expect(result.onTime).toBe(false);
+    expect(result.reasons[0]).toContain("11 dias");
+  });
+
+  it("descuenta la deuda pendiente aunque se haya ido en fecha", () => {
+    const result = depositSettlement({
+      heldCents: 180000,
+      debtCents: 50000,
+      endDate: day("2026-12-31"),
+      noticeDays: 30,
+      noticeGivenAt: day("2026-11-01"),
+      movedOutAt: day("2026-12-31"),
+    });
+    expect(result.refundCents).toBe(130000);
+    expect(result.retainCents).toBe(50000);
+  });
+
+  it("nunca devuelve mas de lo que hay en custodia si la deuda lo supera", () => {
+    const result = depositSettlement({
+      heldCents: 180000,
+      debtCents: 400000,
+      endDate: null,
+      noticeDays: 0,
+      noticeGivenAt: null,
+      movedOutAt: day("2026-12-31"),
+    });
+    expect(result.refundCents).toBe(0);
+    expect(result.retainCents).toBe(180000);
   });
 });

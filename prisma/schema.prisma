@@ -80,16 +80,30 @@ model Lease {
   rentCents    Int
   currency     String    @default("PEN") // PEN | USD
   dueDay       Int       @default(1) // dia del mes en que vence el alquiler
-  depositCents Int       @default(0)
   status       String    @default("ACTIVE") // ACTIVE | ENDED | PENDING
   notes        String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  unit     Unit      @relation(fields: [unitId], references: [id], onDelete: Cascade)
-  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  charges  Charge[]
-  payments Payment[]
+  // --- Firma del contrato ---
+  signedAt     DateTime? // fecha de firma; ese dia se cobra garantia + adelanto
+  /// Garantia pactada (normalmente un mes). Es dinero en custodia, no ingreso:
+  /// lo recibido y lo devuelto se llevan en DepositMovement.
+  depositCents Int       @default(0)
+  /// Mes por adelantado pactado. A diferencia de la garantia si es ingreso:
+  /// se registra como pago del alquiler del primer periodo.
+  advanceCents Int       @default(0)
+
+  // --- Salida del inquilino ---
+  noticeDays    Int       @default(30) // preaviso pactado para desocupar
+  noticeGivenAt DateTime? // cuando aviso que se iba
+  movedOutAt    DateTime? // cuando entrego la unidad
+
+  unit             Unit              @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  charges          Charge[]
+  payments         Payment[]
+  depositMovements DepositMovement[]
 
   @@index([unitId])
   @@index([tenantId])
@@ -137,4 +151,27 @@ model Payment {
   @@index([leaseId])
   @@index([chargeId])
   @@index([paidAt])
+}
+
+/// Movimientos de la garantia de un contrato. La garantia no es ingreso: es plata
+/// en custodia que se devuelve si el inquilino se va en la fecha pactada y avisando
+/// con el preaviso. Por eso vive fuera de Payment y nunca entra en la cobranza del mes.
+/// El saldo en custodia = recibido - devuelto - retenido.
+model DepositMovement {
+  id         String   @id @default(cuid())
+  leaseId    String
+  type       String   @default("RECEIVED") // RECEIVED | REFUNDED | RETAINED
+  occurredAt DateTime
+  amountCents Int
+  currency   String   @default("PEN") // PEN | USD
+  method     String   @default("TRANSFER") // CASH | TRANSFER | YAPE | PLIN | DEPOSIT | OTHER
+  reference  String?
+  /// Motivo, sobre todo para RETAINED: deuda, danos, salida anticipada.
+  reason     String?
+  createdAt  DateTime @default(now())
+
+  lease Lease @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+
+  @@index([leaseId])
+  @@index([occurredAt])
 }
