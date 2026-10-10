@@ -7,7 +7,7 @@ Maneja varios edificios a la vez, y cada edificio lleva su propio padron de inqu
 
 - **Next.js 16** (App Router, Server Components, Server Actions) + TypeScript
 - **Tailwind CSS 4**
-- **Prisma 7** sobre **SQLite** en desarrollo (driver adapter `better-sqlite3`)
+- **Prisma 7** sobre **SQLite** via driver adapter `libsql`: archivo local en desarrollo, **Turso** en produccion
 - **Clerk** para autenticacion (Core 3, UI en espanol)
 - **Zod** para validar formularios, **Vitest** para las pruebas de logica
 
@@ -150,11 +150,18 @@ src/lib/period.ts        periodos mensuales y vencimientos
 src/lib/queries.ts       consultas del tablero (con filtro de edificio), cargos, garantias y alta de contratos
 ```
 
-## Pasar a Postgres
+## Despliegue (Vercel + Turso)
 
-1. Cambia `provider = "postgresql"` en `prisma/schema.prisma`.
-2. Instala `@prisma/adapter-pg pg` y usa `PrismaPg` en `src/lib/db.ts`.
-3. Apunta `DATABASE_URL` a la base y corre `npm run db:migrate`.
+- **CI**: `.github/workflows/ci.yml` corre lint, typecheck y pruebas en cada push a `main` y en cada PR.
+- **CD**: Vercel esta conectado al repo de GitHub. Cada push a `main` despliega a produccion y
+  cada PR genera un preview. Vercel usa el script `vercel-build`, que genera el cliente de
+  Prisma, aplica las migraciones pendientes a Turso (`scripts/migrate-turso.mts`) y construye.
+- **Bases**: produccion usa la base Turso `inquilink`, los previews usan `inquilink-preview`.
+  Variables en Vercel: `DATABASE_URL` (`libsql://...`) y `DATABASE_AUTH_TOKEN`, ademas de las de Clerk
+  e `INQUILINK_ALLOWED_EMAILS`.
+- Las migraciones se siguen creando en local con `npm run db:migrate`; el build las aplica en Turso
+  (registro en la tabla `_turso_migrations`). Para aplicarlas a mano: `npm run db:migrate:turso`
+  con `DATABASE_URL` y `DATABASE_AUTH_TOKEN` apuntando a la base.
 
 ## Pendiente
 

@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # Inquilink
 
-Control de alquileres de departamentos en Peru. Next.js 16 (App Router) + Prisma 7 + SQLite.
+Control de alquileres de departamentos en Peru. Next.js 16 (App Router) + Prisma 7 + SQLite (libSQL; Turso en produccion).
 Lee el README para el modelo de datos y los scripts.
 
 ## Convenciones
