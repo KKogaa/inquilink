@@ -1,7 +1,12 @@
-import { CURRENCIES, type Currency } from "@/lib/domain";
+import type { Currency } from "@/lib/domain";
 import { centsToAmount, formatMoney } from "@/lib/money";
 import { formatDate, periodKey, type Period } from "@/lib/period";
-import { ESTADO_MES_1683_LABELS, estadoMes1683, getPagos1683 } from "@/lib/sunat-pago";
+import {
+  compararConEstimado,
+  ESTADO_MES_1683_LABELS,
+  estadoMes1683,
+  getPagos1683,
+} from "@/lib/sunat-pago";
 import { fechaVencimiento1683 } from "@/lib/sunat-vencimiento";
 import { rentaRecibidaPorMes } from "@/lib/tax";
 import { deletePago1683 } from "./pago-actions";
@@ -17,14 +22,7 @@ export async function PagoSeccion({ period }: { period: Period }) {
   ]);
   const periodo = periodKey(period);
 
-  const comparaciones = CURRENCIES.flatMap((currency) => {
-    const deLaMoneda = pagos.filter((pago) => pago.currency === currency);
-    if (deLaMoneda.length === 0) return [];
-    const pagadoCents = deLaMoneda.reduce((sum, pago) => sum + pago.amountCents, 0);
-    const estimadoCents =
-      rentaTodosLosEdificios.find((moneda) => moneda.currency === currency)?.estimadoCents ?? 0;
-    return [{ currency, pagadoCents, estimadoCents }];
-  });
+  const comparaciones = compararConEstimado(pagos, rentaTodosLosEdificios);
 
   return (
     <section className="flex flex-col gap-3">
@@ -34,11 +32,11 @@ export async function PagoSeccion({ period }: { period: Period }) {
         {vencimiento && ` · vence el ${formatDate(vencimiento)}`}
       </p>
 
-      {comparaciones.map(({ currency, pagadoCents, estimadoCents }) => (
+      {comparaciones.map(({ currency, pagadoCents, estimadoCents, diferenciaCents }) => (
         <p key={currency} className="text-sm tabular-nums">
-          Pagado {formatMoney(pagadoCents, currency)} · Estimado{" "}
+          Pagado {formatMoney(pagadoCents, currency)} · Estimado (todos los edificios){" "}
           {formatMoney(estimadoCents, currency)} · Diferencia{" "}
-          {formatMoney(pagadoCents - estimadoCents, currency)}
+          {formatMoney(diferenciaCents, currency)}
         </p>
       ))}
 

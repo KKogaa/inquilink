@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { db } from "./db";
-import { currencySchema } from "./domain";
+import { CURRENCIES, currencySchema, type Currency } from "./domain";
 import { tryParseAmountToCents } from "./money";
 import { parsePeriodKey, type Period } from "./period";
 import { fechaVencimiento1683 } from "./sunat-vencimiento";
@@ -53,6 +53,19 @@ export async function actualizarPago1683(id: string, input: PagoSunatInput): Pro
 
 export async function eliminarPago1683(id: string): Promise<void> {
   await db.sunatPago.deleteMany({ where: { id } });
+}
+
+export function compararConEstimado(
+  pagos: { currency: string; amountCents: number }[],
+  estimados: { currency: Currency; estimadoCents: number }[],
+) {
+  const pagado = Map.groupBy(pagos, (pago) => pago.currency);
+  const estimado = new Map(estimados.map((item) => [item.currency, item.estimadoCents]));
+  return CURRENCIES.filter((currency) => pagado.has(currency)).map((currency) => {
+    const pagadoCents = pagado.get(currency)!.reduce((sum, pago) => sum + pago.amountCents, 0);
+    const estimadoCents = estimado.get(currency) ?? 0;
+    return { currency, pagadoCents, estimadoCents, diferenciaCents: pagadoCents - estimadoCents };
+  });
 }
 
 export function getPagos1683(year: number, month: number) {

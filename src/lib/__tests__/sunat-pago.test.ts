@@ -10,7 +10,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const carpeta = mkdtempSync(join(tmpdir(), "inquilink-"));
 vi.stubEnv("DATABASE_URL", `file:${join(carpeta, "test.db")}`);
 const { deletePago1683, savePago1683 } = await import("@/app/sunat/pago-actions");
-const { estadoMes1683, estadoSinPago, getPagos1683 } = await import("@/lib/sunat-pago");
+const { compararConEstimado, estadoMes1683, estadoSinPago, getPagos1683 } = await import("@/lib/sunat-pago");
 const { reemplazarVencimientos } = await import("@/lib/sunat-vencimiento");
 
 beforeAll(async () => {
@@ -54,6 +54,21 @@ describe("estado sin pago", () => {
 
   it("es sin fecha si el periodo no tiene vencimiento", () => {
     expect(estadoSinPago(null, new Date("2027-02-19T05:00:00Z"))).toBe("sin fecha");
+  });
+});
+
+describe("comparacion con el estimado", () => {
+  it("suma lo pagado por moneda y da la diferencia sin mezclar PEN y USD", () => {
+    const pagos = [
+      { currency: "USD", amountCents: 500 },
+      { currency: "PEN", amountCents: 10_000 },
+      { currency: "PEN", amountCents: 2_000 },
+    ];
+
+    expect(compararConEstimado(pagos, [{ currency: "PEN", estimadoCents: 15_000 }])).toEqual([
+      { currency: "PEN", pagadoCents: 12_000, estimadoCents: 15_000, diferenciaCents: -3_000 },
+      { currency: "USD", pagadoCents: 500, estimadoCents: 0, diferenciaCents: 500 },
+    ]);
   });
 });
 
