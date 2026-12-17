@@ -4,7 +4,15 @@ import type { EtapaArranque } from "@/lib/arranque";
 const PASOS = {
   SIN_EDIFICIOS: {
     titulo: "Aun no tienes edificios",
-    texto: "Empieza por crear tu primer edificio. De el cuelgan las unidades, los inquilinos y los contratos.",
+    texto: (
+      <>
+        Empieza por crear tu primer edificio. Luego abrelo en{" "}
+        <Link href="/edificios" className="underline">
+          Edificios para agregar sus unidades
+        </Link>
+        ; de el cuelgan tambien los inquilinos y los contratos.
+      </>
+    ),
     href: "/edificios",
     accion: "Crear el primer edificio",
   },
