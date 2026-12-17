@@ -29,6 +29,7 @@ const { changeRentAction } = await import("../../app/contratos/[id]/renta/action
 const { currentRentCents, getRentHistory } = await import("../renta-cambio");
 const { RentHistorySection } = await import("../../app/contratos/[id]/renta/rent-history");
 const { default: TenantHistoryPage } = await import("../../app/inquilinos/[id]/page");
+const { default: EditLeasePage } = await import("../../app/contratos/[id]/editar/page");
 const { UnauthorizedError } = await import("../auth");
 
 const day = (iso: string) => new Date(iso);
@@ -192,6 +193,18 @@ describe("historial y alquiler vigente", () => {
 
     expect(currentRentCents(lease, new Date("2027-03-01T04:59:00Z"))).toBe(100);
     expect(currentRentCents(lease, new Date("2027-03-01T05:00:00Z"))).toBe(200);
+  });
+
+  it("muestra el alquiler vigente en la edicion del contrato", async () => {
+    await db.lease.update({ where: { id: leaseId }, data: { startDate: day("2020-01-01") } });
+    await expect(change("2020-02", "1200")).rejects.toThrow(saved());
+
+    const page = await EditLeasePage({
+      params: Promise.resolve({ id: leaseId }),
+      searchParams: Promise.resolve({}),
+    });
+
+    expect(renderToStaticMarkup(page)).toContain("1,200.00");
   });
 
   it("muestra el alquiler vigente en el historial del inquilino", async () => {

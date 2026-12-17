@@ -4,6 +4,7 @@ import { requireOwner, UnauthorizedError } from "@/lib/auth";
 import { getLeaseDetail } from "@/lib/contratos";
 import type { Currency } from "@/lib/domain";
 import { formatMoney } from "@/lib/money";
+import { currentRentCents } from "@/lib/renta-cambio";
 import { LeaseEditForm } from "./edit-form";
 
 export default async function EditLeasePage({ params }: PageProps<"/contratos/[id]/editar">) {
@@ -30,7 +31,7 @@ export default async function EditLeasePage({ params }: PageProps<"/contratos/[i
       </div>
 
       <p className="text-sm">
-        Alquiler mensual: {formatMoney(lease.rentCents, lease.currency as Currency)}.{" "}
+        Alquiler mensual: {formatMoney(currentRentCents(lease), lease.currency as Currency)}.{" "}
         <Link href={`/contratos/${lease.id}`} className="underline">
           Registrar cambio de renta
         </Link>
