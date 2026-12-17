@@ -176,6 +176,6 @@ src/lib/queries.ts       consultas del tablero (con filtro de edificio), cargos,
 
 ## Pendiente
 
-- ABM de edificios, unidades, inquilinos y contratos desde la web (hoy solo entran por el seed).
+- ABM de edificios, unidades y contratos desde la web (hoy solo entran por el seed).
 - Recibos en PDF y recordatorios de vencimiento.
 - Historial por inquilino y reporte anual.
