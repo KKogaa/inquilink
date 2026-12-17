@@ -81,6 +81,13 @@ describe("moneda del pago", () => {
     expect(await db.payment.count()).toBe(0);
   });
 
+  it("sin cargo generado rechaza un pago en otra moneda que la del contrato", async () => {
+    const result = await pay("PEN");
+
+    expect(result).toEqual({ ok: false, error: expect.stringContaining("El contrato esta en USD") });
+    expect(await db.payment.count()).toBe(0);
+  });
+
   it("no cuenta pagos ya guardados en otra moneda", async () => {
     await generateRentCharges({ year: 2027, month: 1 });
     await generateRentCharges(march);
@@ -116,7 +123,16 @@ describe("pago anterior al cargo", () => {
 
   it("no se enlaza a otro mes ni en otra moneda", async () => {
     await pay("USD", "2027-04");
-    await pay("PEN");
+    await db.payment.create({
+      data: {
+        leaseId: "l",
+        paidAt: new Date("2027-02-28"),
+        amountCents: 50000,
+        currency: "PEN",
+        periodYear: 2027,
+        periodMonth: 3,
+      },
+    });
 
     await generateRentCharges(march);
 
