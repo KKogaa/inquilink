@@ -38,6 +38,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               </span>
               <Link href="/inquilinos" className="text-sm">Inquilinos</Link>
               <Link href="/resumen" className="text-sm">Resumen anual</Link>
+              <Link href="/sunat/anual" className="text-sm">SUNAT anual</Link>
               <Link href="/sunat/configuracion" className="text-sm hover:underline">Config. SUNAT</Link>
               <Link href="/contratos/nuevo" className="text-sm">Nuevo contrato</Link>
               <div className="ml-auto flex items-center gap-3">
