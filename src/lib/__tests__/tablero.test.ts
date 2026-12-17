@@ -52,6 +52,7 @@ async function abrirTablero() {
 describe("tablero en el primer arranque", () => {
   it("guia a crear el primer edificio en vez de mostrar tablas vacias", async () => {
     const html = await abrirTablero();
+    expect(html).toContain('href="/edificios">Edificios para agregar sus unidades</a>');
     expect(html).toContain('href="/edificios"');
     expect(html).not.toContain("<table");
     expect(html).not.toContain("Cobranza de");
