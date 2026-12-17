@@ -1,10 +1,16 @@
 import Link from "next/link";
-import { requireOwner } from "@/lib/auth";
+import { NoAccess } from "@/components/no-access";
+import { requireOwner, UnauthorizedError } from "@/lib/auth";
 import { listBuildings } from "@/lib/edificios";
 import { BuildingForm } from "./building-forms";
 
 export default async function BuildingsPage() {
-  await requireOwner();
+  try {
+    await requireOwner();
+  } catch (error) {
+    if (error instanceof UnauthorizedError) return <NoAccess />;
+    throw error;
+  }
   const buildings = await listBuildings();
 
   return (

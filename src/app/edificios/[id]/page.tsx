@@ -1,11 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireOwner } from "@/lib/auth";
+import { NoAccess } from "@/components/no-access";
+import { requireOwner, UnauthorizedError } from "@/lib/auth";
 import { getBuilding } from "@/lib/edificios";
 import { BuildingForm, DeleteBuildingForm } from "../building-forms";
 
 export default async function BuildingPage({ params }: PageProps<"/edificios/[id]">) {
-  await requireOwner();
+  try {
+    await requireOwner();
+  } catch (error) {
+    if (error instanceof UnauthorizedError) return <NoAccess />;
+    throw error;
+  }
   const { id } = await params;
   const building = await getBuilding(id);
   if (!building) notFound();
