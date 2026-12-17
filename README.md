@@ -51,6 +51,13 @@ Como esta armado:
 - Los datos no estan asociados a un usuario: cualquier cuenta permitida ve todo. Si algun dia
   entra mas de un propietario, hay que agregar `ownerId` a `Property` y filtrar por el.
 
+## CSV anual de pagos
+
+En `/resumen`, "Descargar CSV" baja los pagos recibidos en el año elegido (`/resumen/csv?anio=2026`):
+una fila por pago, en UTF-8 con BOM y separado por comas. Los montos van en soles o dolares segun
+la columna Moneda, con punto decimal y sin separador de miles (`1250.50`). Las garantias no se
+incluyen.
+
 ## Scripts
 
 | Script | Descripcion |
