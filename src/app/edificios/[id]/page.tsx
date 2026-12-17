@@ -4,6 +4,7 @@ import { NoAccess } from "@/components/no-access";
 import { requireOwner, UnauthorizedError } from "@/lib/auth";
 import { getBuilding } from "@/lib/edificios";
 import { BuildingForm, DeleteBuildingForm } from "../building-forms";
+import { UnitSection } from "./unidades/unit-section";
 
 export default async function BuildingPage({ params }: PageProps<"/edificios/[id]">) {
   try {
@@ -40,6 +41,8 @@ export default async function BuildingPage({ params }: PageProps<"/edificios/[id
           }}
         />
       </section>
+
+      <UnitSection propertyId={building.id} />
 
       <DeleteBuildingForm id={building.id} />
     </div>
