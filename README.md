@@ -133,6 +133,17 @@ La salida se registra desde el tablero ("Salida del inquilino"): guarda `movedOu
 `noticeGivenAt`, y pasa el contrato a `ENDED`. Los contratos terminados con saldo en
 custodia siguen apareciendo en el tablero hasta que la garantia quede liquidada.
 
+## Estimado del Formulario 1683
+
+`/sunat` muestra, por mes y moneda, el alquiler cobrado (base caja, por fecha de pago) y un
+estimado del 5% (`rentaRecibidaPorMes()` en `src/lib/tax.ts`). Es un estimado: confirmar con
+el contador.
+
+- Entra el mes por adelantado; la garantia no. Los pagos contra cargos que no son alquiler se
+  muestran aparte como "otros cobros (no incluidos)". Un pago sin cargo cuenta como alquiler.
+- Redondeo: el estimado total en soles va al sol entero (0.50 hacia arriba), calculado sobre la
+  base total. El desglose por edificio y unidad va al centimo. USD queda en dolares, al centimo.
+
 ## Estructura
 
 ```
@@ -165,6 +176,6 @@ src/lib/queries.ts       consultas del tablero (con filtro de edificio), cargos,
 
 ## Pendiente
 
-- ABM de edificios, unidades, inquilinos y contratos desde la web (hoy solo entran por el seed).
+- ABM de edificios, unidades y contratos desde la web (hoy solo entran por el seed).
 - Recibos en PDF y recordatorios de vencimiento.
 - Historial por inquilino y reporte anual.
