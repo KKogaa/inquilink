@@ -6,7 +6,6 @@ import { leaseDatesOverlap, LeaseOverlapError } from "./domain";
 const optionalDateSchema = (message: string) =>
   z.union([z.literal("").transform(() => null), dateSchema(message)]);
 
-/** Solo los campos corregibles: renta, moneda, unidad e inquilino quedan fuera a proposito. */
 export const leaseEditSchema = z.object({
   endDate: optionalDateSchema("Fecha de fin invalida"),
   signedAt: optionalDateSchema("Fecha de firma invalida"),
@@ -31,7 +30,6 @@ export type LeaseEdit = z.infer<typeof leaseEditSchema>;
 
 export type LeaseEditResult = { ok: true } | { ok: false; error: string };
 
-/** No toca los cargos ya generados: un dia de vencimiento nuevo rige para los que se generen despues. */
 export async function updateLeaseTerms(id: string, input: LeaseEdit): Promise<LeaseEditResult> {
   return db.$transaction(async (tx) => {
     const lease = await tx.lease.findUnique({ where: { id } });
