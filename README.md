@@ -161,7 +161,7 @@ prisma/seed.ts           datos de ejemplo
 src/proxy.ts             clerkMiddleware: exige sesion en toda ruta privada
 src/app/page.tsx         tablero de cobranza del mes
 src/app/actions.ts       Server Actions (pagos, cargos, garantia, salida del inquilino)
-src/app/contratos        alta de contrato (/contratos/nuevo) y detalle de solo lectura (/contratos/[id])
+src/app/contratos        alta (/contratos/nuevo), detalle (/contratos/[id]) y correccion (/contratos/[id]/editar)
 src/app/sign-in          pantalla de acceso de Clerk
 src/lib/auth.ts          requireOwner(): sesion + lista blanca de correos
 src/lib/db.ts            Prisma Client (singleton para dev)
@@ -187,7 +187,6 @@ src/lib/queries.ts       consultas del tablero (con filtro de edificio), cargos,
 
 ## Pendiente
 
-- ABM de edificios y unidades desde la web (hoy solo entran por el seed), y edicion de
-  contratos.
+- ABM de unidades desde la web (hoy solo entran por el seed).
 - Recibos en PDF y recordatorios de vencimiento.
 - Historial por inquilino y reporte anual.
