@@ -7,7 +7,6 @@ export type TenantResult = { ok: true } | { ok: false; error: string };
 
 const DUPLICATE_ERROR = "Ya existe un inquilino con ese documento en este edificio";
 
-/** Padron agrupado por edificio; incluye los edificios sin inquilinos. */
 export async function getTenantRosters(scope: PropertyScope = {}) {
   return db.property.findMany({
     where: scope.propertyId ? { id: scope.propertyId } : {},
@@ -29,14 +28,11 @@ export async function createTenant(propertyId: string, input: TenantInput): Prom
   return saveTenant(() => db.tenant.create({ data: { propertyId, ...toData(input) } }));
 }
 
-/** El edificio no se cambia: sus contratos quedarian cruzando edificios. */
 export async function updateTenant(id: string, input: TenantInput): Promise<TenantResult> {
   return saveTenant(() => db.tenant.update({ where: { id }, data: toData(input) }));
 }
 
-/** Un inquilino con contratos (vigentes o terminados) no se borra: se perderia el historial. */
 export async function deleteTenant(id: string): Promise<TenantResult> {
-  // La condicion va en el mismo borrado para que no se cuele un contrato entre medias.
   const { count } = await db.tenant.deleteMany({ where: { id, leases: { none: {} } } });
   if (count > 0) return { ok: true };
 
@@ -57,7 +53,6 @@ const SAVE_ERRORS: Partial<Record<string, string>> = {
   P2025: "El inquilino no existe",
 };
 
-/** La unicidad la garantiza la base; aqui solo se traduce el rechazo. */
 async function saveTenant(write: () => Promise<unknown>): Promise<TenantResult> {
   try {
     await write();

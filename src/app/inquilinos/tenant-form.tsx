@@ -18,7 +18,6 @@ export type TenantValues = {
   notes: string;
 };
 
-/** Sin `tenantId` registra uno nuevo; con el, edita la ficha. */
 export function TenantForm({
   tenantId,
   properties,

@@ -6,7 +6,6 @@ import { requireOwner, UnauthorizedError } from "@/lib/auth";
 import { tenantSchema } from "@/lib/domain";
 import { createTenant, deleteTenant, updateTenant, type TenantResult } from "@/lib/tenants";
 
-/** `values` devuelve lo tecleado para no perderlo cuando hay un error. */
 export type TenantFormState = { error: string; values: Record<string, string> } | null;
 
 export async function createTenantAction(
@@ -63,7 +62,6 @@ async function save(
   return finish(propertyId);
 }
 
-/** La falta de sesion la resuelve auth.protect(); esto es solo la lista blanca. */
 async function denialReason(): Promise<string | null> {
   try {
     await requireOwner();

@@ -10,7 +10,6 @@ export default async function TenantsPage({ searchParams }: PageProps<"/inquilin
 
   const { edificio } = await searchParams;
   const properties = await getProperties();
-  // Un id desconocido en la URL equivale a "todos".
   const selectedId = properties.find((property) => property.id === edificio)?.id;
   const rosters = await getTenantRosters({ propertyId: selectedId });
   const newHref = selectedId ? `/inquilinos/nuevo?edificio=${selectedId}` : "/inquilinos/nuevo";
