@@ -2,6 +2,8 @@ import Link from "next/link";
 import { generateChargesForPeriod } from "./actions";
 import { PaymentForm } from "@/components/payment-form";
 import { NoAccess } from "@/components/no-access";
+import { GuiaArranque } from "@/components/guia-arranque";
+import { contarContratosActivos, etapaArranque, mostrarSoloGuia } from "@/lib/arranque";
 import { requireOwner, UnauthorizedError } from "@/lib/auth";
 import { DepositMovementForm, MoveOutForm } from "@/components/deposit-forms";
 import { DepositBadge, StatusBadge } from "@/components/status-badge";
@@ -44,11 +46,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     : undefined;
   const scope = { propertyId: selectedId };
 
-  const [rows, payments, deposits] = await Promise.all([
+  const [rows, payments, deposits, contratosActivos] = await Promise.all([
     getLeaseRowsForPeriod(period, scope),
     getRecentPayments(10, scope),
     getDepositRows(scope),
+    contarContratosActivos(),
   ]);
+  const etapa = etapaArranque(properties.length, contratosActivos);
+  if (etapa !== "COBRANDO" && mostrarSoloGuia(etapa, Boolean(selectedId), payments.length, deposits.length)) {
+    return <GuiaArranque etapa={etapa} />;
+  }
 
   const byProperty = groupByProperty(rows);
   const today = new Date().toISOString().slice(0, 10);
@@ -119,8 +126,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
 
       <section className="flex flex-col gap-6">
         <h2 className="text-lg font-medium">Contratos por edificio</h2>
-        {rows.length === 0 ? (
-          <EmptyState text="Aun no hay contratos activos. Carga datos de ejemplo con `npm run db:seed`." />
+        {etapa === "SIN_CONTRATOS" ? (
+          <GuiaArranque etapa={etapa} />
+        ) : rows.length === 0 ? (
+          <EmptyState text="Este edificio no tiene contratos activos." />
         ) : (
           byProperty.map(({ propertyId, propertyName, rows: propertyRows }) => (
             <div key={propertyId} className="flex flex-col gap-3">
