@@ -153,6 +153,14 @@ el contador.
 - Redondeo: el estimado total en soles va al sol entero (0.50 hacia arriba), calculado sobre la
   base total. El desglose por edificio y unidad va al centimo. USD queda en dolares, al centimo.
 
+### Pago del 1683
+
+En `/sunat` se registra lo pagado a SUNAT por cada mes (moneda, monto, fecha y numero de orden),
+con edicion y borrado. El mes queda "pagado" si tiene algun pago; si no, "pendiente" hasta el dia
+del vencimiento (hora de Lima), "vencido" despues y "sin fecha" si no se configuro. La comparacion
+contra el estimado es por moneda y con todos los edificios. `estadoMes1683()` y `getPagos1683()`
+viven en `src/lib/sunat-pago.ts`.
+
 ## Estructura
 
 ```

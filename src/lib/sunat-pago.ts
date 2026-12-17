@@ -1,0 +1,79 @@
+import { z } from "zod";
+import { db } from "./db";
+import { currencySchema } from "./domain";
+import { tryParseAmountToCents } from "./money";
+import { parsePeriodKey, type Period } from "./period";
+import { fechaVencimiento1683 } from "./sunat-vencimiento";
+
+export type EstadoMes1683 = "pagado" | "pendiente" | "vencido" | "sin fecha";
+
+export const ESTADO_MES_1683_LABELS: Record<EstadoMes1683, string> = {
+  pagado: "Pagado",
+  pendiente: "Pendiente",
+  vencido: "Vencido",
+  "sin fecha": "Sin fecha",
+};
+
+const periodoSchema = z.string().transform((value, ctx): Period => {
+  const period = parsePeriodKey(value);
+  if (period) return period;
+  ctx.addIssue({ code: "custom", message: "Periodo invalido" });
+  return z.NEVER;
+});
+
+const montoSchema = z.string().transform((value, ctx): number => {
+  const cents = tryParseAmountToCents(value);
+  if (cents !== null && cents > 0) return cents;
+  ctx.addIssue({ code: "custom", message: "El monto debe ser un numero mayor que cero" });
+  return z.NEVER;
+});
+
+export const pagoSunatSchema = z.object({
+  periodo: periodoSchema,
+  currency: currencySchema,
+  amountCents: montoSchema,
+  paidAt: z.iso.date("Fecha de pago invalida").transform((value) => new Date(value)),
+  numeroOrden: z.string().trim().min(1, "Ingresa el numero de orden o recibo"),
+});
+
+export type PagoSunatInput = z.infer<typeof pagoSunatSchema>;
+
+function columnas({ periodo, ...datos }: PagoSunatInput) {
+  return { ...datos, periodYear: periodo.year, periodMonth: periodo.month };
+}
+
+export async function registrarPago1683(input: PagoSunatInput): Promise<void> {
+  await db.sunatPago.create({ data: columnas(input) });
+}
+
+export async function actualizarPago1683(id: string, input: PagoSunatInput): Promise<boolean> {
+  const { count } = await db.sunatPago.updateMany({ where: { id }, data: columnas(input) });
+  return count > 0;
+}
+
+export async function eliminarPago1683(id: string): Promise<void> {
+  await db.sunatPago.deleteMany({ where: { id } });
+}
+
+export function getPagos1683(year: number, month: number) {
+  return db.sunatPago.findMany({
+    where: { periodYear: year, periodMonth: month },
+    orderBy: [{ paidAt: "asc" }, { createdAt: "asc" }],
+  });
+}
+
+export function estadoSinPago(dueDate: Date | null, ahora: Date): EstadoMes1683 {
+  if (!dueDate) return "sin fecha";
+  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(ahora);
+  return hoy > dueDate.toISOString().slice(0, 10) ? "vencido" : "pendiente";
+}
+
+export async function estadoMes1683(
+  year: number,
+  month: number,
+  ahora: Date = new Date(),
+): Promise<EstadoMes1683> {
+  const pagos = await db.sunatPago.count({ where: { periodYear: year, periodMonth: month } });
+  if (pagos > 0) return "pagado";
+  return estadoSinPago(await fechaVencimiento1683(year, month), ahora);
+}

@@ -25,8 +25,9 @@ model Property {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  units   Unit[]
-  tenants Tenant[]
+  units      Unit[]
+  tenants    Tenant[]
+  sunatPagos SunatPago[]
 }
 
 /// Departamento o espacio arrendable dentro de una propiedad.
@@ -191,4 +192,21 @@ model SunatVencimiento {
   updatedAt DateTime @updatedAt
 
   @@id([year, month])
+}
+
+model SunatPago {
+  id          String   @id @default(cuid())
+  periodYear  Int
+  periodMonth Int
+  currency    String   @default("PEN")
+  amountCents Int
+  paidAt      DateTime
+  numeroOrden String
+  propertyId  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  property Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+
+  @@index([periodYear, periodMonth])
 }

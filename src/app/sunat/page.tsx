@@ -4,6 +4,7 @@ import { formatMoney } from "@/lib/money";
 import { currentPeriod, formatPeriod, parsePeriodKey, periodKey } from "@/lib/period";
 import { getProperties } from "@/lib/queries";
 import { rentaRecibidaPorMes, type RentaMoneda } from "@/lib/tax";
+import { PagoSeccion } from "./pago-seccion";
 
 export default async function SunatPage({ searchParams }: PageProps<"/sunat">) {
   try {
@@ -79,6 +80,8 @@ export default async function SunatPage({ searchParams }: PageProps<"/sunat">) {
       {monedas.map((moneda) => (
         <Moneda key={moneda.currency} moneda={moneda} />
       ))}
+
+      <PagoSeccion period={period} />
     </div>
   );
 }
