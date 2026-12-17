@@ -37,6 +37,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 Alquileres y pagos
               </span>
               <div className="ml-auto flex items-center gap-3">
+                <Link href="/sunat" className="text-sm">SUNAT</Link>
                 <Show when="signed-in">
                   <UserButton />
                 </Show>
