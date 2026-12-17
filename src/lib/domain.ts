@@ -191,6 +191,43 @@ export function depositSettlement(input: {
   };
 }
 
+export const DOC_TYPE_LABEL: Record<DocType, string> = {
+  DNI: "DNI",
+  CE: "Carne de extranjeria",
+  PASAPORTE: "Pasaporte",
+  RUC: "RUC",
+};
+
+/** Solo DNI y RUC tienen largo fijo; CE y pasaporte varian segun quien los emite. */
+const DOC_NUMBER_FORMAT: Partial<Record<DocType, { pattern: RegExp; message: string }>> = {
+  DNI: { pattern: /^\d{8}$/, message: "El DNI debe tener 8 digitos" },
+  RUC: { pattern: /^\d{11}$/, message: "El RUC debe tener 11 digitos" },
+};
+
+/** Ficha de inquilino tal como llega del formulario. El edificio se valida aparte. */
+export const tenantSchema = z
+  .object({
+    fullName: z.string().trim().min(1, "Ingresa el nombre completo"),
+    docType: z.enum(DOC_TYPES, "Elige un tipo de documento"),
+    // En mayusculas para que "ab123" y "AB123" cuenten como el mismo documento.
+    docNumber: z.string().trim().toUpperCase().min(1, "Ingresa el numero de documento"),
+    phone: z.string().trim().default(""),
+    email: z
+      .string()
+      .trim()
+      .default("")
+      .refine((value) => value === "" || z.email().safeParse(value).success, "El correo no es valido"),
+    notes: z.string().trim().default(""),
+  })
+  .superRefine(({ docType, docNumber }, ctx) => {
+    const format = DOC_NUMBER_FORMAT[docType];
+    if (format && !format.pattern.test(docNumber)) {
+      ctx.addIssue({ code: "custom", path: ["docNumber"], message: format.message });
+    }
+  });
+
+export type TenantInput = z.infer<typeof tenantSchema>;
+
 /** Un contrato solo puede unir una unidad y un inquilino del mismo edificio. */
 export class CrossPropertyLeaseError extends Error {
   constructor(unitProperty: string, tenantProperty: string) {
