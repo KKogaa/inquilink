@@ -16,7 +16,7 @@ import {
   type LeaseStatus,
   type PaymentMethod,
 } from "@/lib/domain";
-import { getTenantHistory, sumCents, totalsByCurrency } from "@/lib/inquilino-historial";
+import { chargePaidCents, getTenantHistory, totalsByCurrency } from "@/lib/inquilino-historial";
 import { formatMoney } from "@/lib/money";
 import { formatDate, formatPeriod } from "@/lib/period";
 import { accessDenied } from "../acceso";
@@ -101,7 +101,7 @@ function LeaseHistory({ lease }: { lease: Lease }) {
 
       <Block title="Cargos" empty="Sin cargos." count={lease.charges.length}>
         {lease.charges.map((charge) => {
-          const paidCents = sumCents(charge.payments);
+          const paidCents = chargePaidCents(charge);
           const status = chargeStatus(charge.amountCents, paidCents, charge.dueDate);
           return (
             <Item

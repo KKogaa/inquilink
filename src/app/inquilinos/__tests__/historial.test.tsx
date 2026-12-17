@@ -110,6 +110,20 @@ describe("historial del inquilino", () => {
     ]);
   });
 
+  it("no salda un cargo con un pago en otra moneda", () => {
+    const usd = { currency: "USD", amountCents: 90000 };
+    const charge = { ...usd, payments: [{ currency: "PEN", amountCents: 90000 }] };
+
+    const totals = totalsByCurrency([
+      { charges: [charge], payments: charge.payments, depositMovements: [] },
+    ]);
+
+    expect(totals).toEqual([
+      { currency: "PEN", paidCents: 90000, debtCents: 0, heldCents: 0 },
+      { currency: "USD", paidCents: 0, debtCents: 90000, heldCents: 0 },
+    ]);
+  });
+
   it("muestra cada contrato con sus cargos, pagos y garantia", async () => {
     const html = await render("ana-a");
 

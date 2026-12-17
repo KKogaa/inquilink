@@ -59,11 +59,15 @@ export function totalsByCurrency(leases: LeaseAmounts[]): CurrencyTotals[] {
     paidCents: sumCents(payments.filter((payment) => payment.currency === currency)),
     debtCents: charges
       .filter((charge) => charge.currency === currency)
-      .reduce((sum, charge) => sum + Math.max(0, charge.amountCents - sumCents(charge.payments)), 0),
+      .reduce((sum, charge) => sum + Math.max(0, charge.amountCents - chargePaidCents(charge)), 0),
     heldCents: depositHeldCents(movements.filter((movement) => movement.currency === currency)),
   }));
 }
 
-export function sumCents(rows: { amountCents: number }[]): number {
+export function chargePaidCents(charge: { currency: string; payments: Amount[] }): number {
+  return sumCents(charge.payments.filter((payment) => payment.currency === charge.currency));
+}
+
+function sumCents(rows: Amount[]): number {
   return rows.reduce((sum, row) => sum + row.amountCents, 0);
 }
