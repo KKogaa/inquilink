@@ -163,6 +163,9 @@ del vencimiento (hora de Lima), "vencido" despues y "sin fecha" si no se configu
 contra el estimado es por moneda y con todos los edificios. `estadoMes1683()` y `getPagos1683()`
 viven en `src/lib/sunat-pago.ts`.
 
+En el resumen anual (`/sunat/anual`) el estado es por moneda: una moneda sin estimado ni pago en
+el mes muestra "Nada que pagar", aunque el vencimiento ya haya pasado.
+
 ## Estructura
 
 ```

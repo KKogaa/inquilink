@@ -1,10 +1,17 @@
 import { CURRENCIES, type Currency } from "./domain";
-import type { EstadoMes1683 } from "./sunat-pago";
+import { ESTADO_MES_1683_LABELS, type EstadoMes1683 } from "./sunat-pago";
+
+export type EstadoFilaAnual = EstadoMes1683 | "sin deuda";
+
+export const ESTADO_FILA_ANUAL_LABELS: Record<EstadoFilaAnual, string> = {
+  ...ESTADO_MES_1683_LABELS,
+  "sin deuda": "Nada que pagar",
+};
 
 export type MesSunat = {
   month: number;
   rentas: { currency: Currency; baseCents: number; estimadoCents: number }[];
-  sunat: { estado: EstadoMes1683; sinPago: EstadoMes1683; pagos: { currency: string; amountCents: number }[] } | null;
+  sunat: { sinPago: EstadoMes1683; pagos: { currency: string; amountCents: number }[] } | null;
 };
 
 export type MontosAnuales = {
@@ -13,7 +20,7 @@ export type MontosAnuales = {
   sunat: { pagadoCents: number; diferenciaCents: number } | null;
 };
 
-export type FilaAnual = MontosAnuales & { month: number; estado: EstadoMes1683 | null };
+export type FilaAnual = MontosAnuales & { month: number; estado: EstadoFilaAnual | null };
 
 export type ResumenMoneda = { currency: Currency; filas: FilaAnual[]; total: MontosAnuales };
 
@@ -22,12 +29,12 @@ function sumar<T>(items: T[], monto: (item: T) => number): number {
 }
 
 function estadoDeMoneda(
-  sunat: NonNullable<MesSunat["sunat"]>,
+  sinPago: EstadoMes1683,
   pagadoCents: number,
   estimadoCents: number,
-): EstadoMes1683 {
+): EstadoFilaAnual {
   if (pagadoCents > 0) return "pagado";
-  return estimadoCents > 0 ? sunat.sinPago : sunat.estado;
+  return estimadoCents > 0 ? sinPago : "sin deuda";
 }
 
 function fila({ month, rentas, sunat }: MesSunat, currency: Currency): FilaAnual {
@@ -42,7 +49,7 @@ function fila({ month, rentas, sunat }: MesSunat, currency: Currency): FilaAnual
     baseCents,
     estimadoCents,
     sunat: { pagadoCents, diferenciaCents: pagadoCents - estimadoCents },
-    estado: estadoDeMoneda(sunat, pagadoCents, estimadoCents),
+    estado: estadoDeMoneda(sunat.sinPago, pagadoCents, estimadoCents),
   };
 }
 

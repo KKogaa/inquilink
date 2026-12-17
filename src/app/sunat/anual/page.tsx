@@ -5,8 +5,8 @@ import { currentPeriod, formatPeriod } from "@/lib/period";
 import { getProperties } from "@/lib/queries";
 import { anioSchema } from "@/lib/resumen-anual";
 import type { MontosAnuales, ResumenMoneda } from "@/lib/sunat-anual";
+import { ESTADO_FILA_ANUAL_LABELS } from "@/lib/sunat-anual";
 import { getResumenSunatAnual } from "@/lib/sunat-anual-queries";
-import { ESTADO_MES_1683_LABELS } from "@/lib/sunat-pago";
 
 export default async function SunatAnualPage({ searchParams }: PageProps<"/sunat/anual">) {
   try {
@@ -129,7 +129,7 @@ function Tabla({
                     {formatPeriod({ year, month: fila.month })}
                   </td>
                   <Montos montos={fila} currency={currency} />
-                  {fila.estado && <td className="px-4 py-3">{ESTADO_MES_1683_LABELS[fila.estado]}</td>}
+                  {fila.estado && <td className="px-4 py-3">{ESTADO_FILA_ANUAL_LABELS[fila.estado]}</td>}
                 </tr>
               );
             })}
