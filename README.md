@@ -190,4 +190,4 @@ src/lib/queries.ts       consultas del tablero (con filtro de edificio), cargos,
 - ABM de edificios y unidades desde la web (hoy solo entran por el seed), y edicion de
   contratos.
 - Recibos en PDF y recordatorios de vencimiento.
-- Historial por inquilino y reporte anual.
+- Reporte anual.
