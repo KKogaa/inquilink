@@ -69,10 +69,16 @@ export async function registerPayment(formData: FormData): Promise<ActionResult>
     },
   });
 
+  if (charge && charge.currency !== currency) {
+    return { ok: false, error: `El cargo de ese mes esta en ${charge.currency}: registra el pago en esa moneda` };
+  }
+
   await db.payment.create({
     data: {
       leaseId,
       chargeId: charge?.id ?? null,
+      periodYear: period.year,
+      periodMonth: period.month,
       paidAt: new Date(paidAt),
       amountCents,
       currency,

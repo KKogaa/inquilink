@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { depositHeldCents, type Currency } from "./domain";
+import { chargePaidCents, depositHeldCents, type Currency } from "./domain";
 
 export async function getTenantHistory(id: string) {
   const tenant = await db.tenant.findUnique({
@@ -63,10 +63,6 @@ export function totalsByCurrency(leases: LeaseAmounts[]): CurrencyTotals[] {
       .reduce((sum, charge) => sum + Math.max(0, charge.amountCents - chargePaidCents(charge)), 0),
     heldCents: depositHeldCents(movements.filter((movement) => movement.currency === currency)),
   }));
-}
-
-export function chargePaidCents(charge: { currency: string; payments: Amount[] }): number {
-  return sumCents(charge.payments.filter((payment) => payment.currency === charge.currency));
 }
 
 function sumCents(rows: Amount[]): number {

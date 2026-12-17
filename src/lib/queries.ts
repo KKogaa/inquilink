@@ -1,7 +1,8 @@
-import type { Prisma } from "@/generated/prisma/client";
+import type { Charge, Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
 import {
   assertSameProperty,
+  chargePaidCents,
   chargeStatus,
   depositHeldCents,
   depositSettlement,
@@ -58,10 +59,7 @@ export async function getLeaseRowsForPeriod(
 
   return leases.map((lease) => {
     const chargedCents = lease.charges.reduce((sum, charge) => sum + charge.amountCents, 0);
-    const paidCents = lease.charges.reduce(
-      (sum, charge) => sum + charge.payments.reduce((acc, payment) => acc + payment.amountCents, 0),
-      0,
-    );
+    const paidCents = lease.charges.reduce((sum, charge) => sum + chargePaidCents(charge), 0);
     const dueDate = lease.charges[0]?.dueDate ?? dueDateFor(period, lease.dueDay);
 
     // Si el periodo aun no se genero, mostramos el alquiler vigente como referencia.
@@ -138,19 +136,38 @@ export async function generateRentCharges(
 
   if (pending.length === 0) return 0;
 
-  const result = await db.charge.createMany({
-    data: pending.map((lease) => ({
-      leaseId: lease.id,
-      type,
-      periodYear: period.year,
-      periodMonth: period.month,
-      dueDate: dueDateFor(period, lease.dueDay),
-      amountCents: rentaVigente(lease, period),
-      currency: lease.currency,
-    })),
-  });
+  return db.$transaction(async (tx) => {
+    const charges = await tx.charge.createManyAndReturn({
+      data: pending.map((lease) => ({
+        leaseId: lease.id,
+        type,
+        periodYear: period.year,
+        periodMonth: period.month,
+        dueDate: dueDateFor(period, lease.dueDay),
+        amountCents: rentaVigente(lease, period),
+        currency: lease.currency,
+      })),
+    });
 
-  return result.count;
+    await imputarPagosAdelantados(tx, charges);
+
+    return charges.length;
+  });
+}
+
+async function imputarPagosAdelantados(tx: Prisma.TransactionClient, charges: Charge[]) {
+  for (const charge of charges) {
+    await tx.payment.updateMany({
+      where: {
+        chargeId: null,
+        leaseId: charge.leaseId,
+        periodYear: charge.periodYear,
+        periodMonth: charge.periodMonth,
+        currency: charge.currency,
+      },
+      data: { chargeId: charge.id },
+    });
+  }
 }
 
 /**
@@ -335,10 +352,10 @@ export async function getDepositRows(scope: PropertyScope = {}): Promise<Deposit
     const heldCents = depositHeldCents(lease.depositMovements);
 
     // Deuda acumulada del contrato, no solo la del mes: es lo que la garantia cubre.
-    const debtCents = lease.charges.reduce((sum, charge) => {
-      const paid = charge.payments.reduce((acc, payment) => acc + payment.amountCents, 0);
-      return sum + Math.max(0, charge.amountCents - paid);
-    }, 0);
+    const debtCents = lease.charges.reduce(
+      (sum, charge) => sum + Math.max(0, charge.amountCents - chargePaidCents(charge)),
+      0,
+    );
 
     // El adelanto se imputa al alquiler del primer periodo del contrato.
     const firstPeriod = {
@@ -353,7 +370,7 @@ export async function getDepositRows(scope: PropertyScope = {}): Promise<Deposit
     );
     const advancePaidCents = Math.min(
       lease.advanceCents,
-      firstCharge?.payments.reduce((sum, payment) => sum + payment.amountCents, 0) ?? 0,
+      firstCharge ? chargePaidCents(firstCharge) : 0,
     );
 
     const movedOut = lease.movedOutAt !== null;

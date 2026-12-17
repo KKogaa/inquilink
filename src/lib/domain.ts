@@ -25,6 +25,15 @@ export const chargeTypeSchema = z.enum(CHARGE_TYPES);
 export const paymentMethodSchema = z.enum(PAYMENT_METHODS);
 export const depositMovementTypeSchema = z.enum(DEPOSIT_MOVEMENT_TYPES);
 
+export function chargePaidCents(charge: {
+  currency: string;
+  payments: { currency: string; amountCents: number }[];
+}): number {
+  return charge.payments
+    .filter((payment) => payment.currency === charge.currency)
+    .reduce((sum, payment) => sum + payment.amountCents, 0);
+}
+
 /** Estado de cobranza de un cargo, derivado de los pagos registrados. */
 export type ChargeStatus = "PAID" | "PARTIAL" | "PENDING" | "OVERDUE";
 
