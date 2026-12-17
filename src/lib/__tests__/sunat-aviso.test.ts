@@ -79,7 +79,8 @@ describe("aviso del 1683 en el tablero", () => {
     expect(porVencer).toContain("vence el");
     expect(porVencer).toContain('href="/sunat?periodo=2027-01"');
     expect(await abrir("2027-02-20")).toContain("esta vencido");
-    expect(await abrir("2027-03-10")).toContain('href="/sunat/configuracion"');
+    expect(await abrir("2027-03-10")).toContain('href="/sunat/configuracion?anio=2027"');
+    expect(await abrir("2027-01-10")).toContain('href="/sunat/configuracion?anio=2026"');
 
     vi.useRealTimers();
   });

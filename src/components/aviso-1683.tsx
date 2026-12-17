@@ -21,7 +21,9 @@ export async function Aviso1683() {
       {aviso.tipo === "sin fecha" ? (
         <>
           <span>Falta la fecha de vencimiento del 1683 de {periodo}.</span>
-          <Link href="/sunat/configuracion" className="font-medium underline">
+          <Link
+            href={{ pathname: "/sunat/configuracion", query: { anio: aviso.period.year } }}
+            className="font-medium underline">
             Configurar calendario
           </Link>
         </>
