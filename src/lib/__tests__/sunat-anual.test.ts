@@ -4,6 +4,7 @@ import { createClient } from "@libsql/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "../db";
 import { startLease } from "../queries";
+import { armarResumenSunat, type MesSunat } from "../sunat-anual";
 import { getResumenSunatAnual } from "../sunat-anual-queries";
 
 const carpeta = vi.hoisted(() => ({ dir: "" }));
@@ -78,6 +79,44 @@ afterAll(async () => {
 
 const HOY = new Date("2026-12-17T12:00:00Z");
 
+describe("armarResumenSunat: estado por moneda", () => {
+  function estados(mes: Partial<MesSunat>, sinPago: "vencido" | "pendiente" | "sin fecha") {
+    const monedas = armarResumenSunat([
+      { month: 1, rentas: [], sunat: { sinPago, pagos: [] }, ...mes },
+      { month: 2, rentas: [{ currency: "USD", baseCents: 100_00, estimadoCents: 5_00 }], sunat: null },
+    ]);
+    return Object.fromEntries(monedas.map(({ currency, filas }) => [currency, filas[0].estado]));
+  }
+
+  it.each(["vencido", "pendiente", "sin fecha"] as const)(
+    "sin alquiler ni pago no hay nada que pagar, aunque el mes este %s",
+    (sinPago) => {
+      expect(estados({}, sinPago)).toEqual({ PEN: "sin deuda", USD: "sin deuda" });
+    },
+  );
+
+  it("un pago en soles no marca como pagada la moneda sin deuda", () => {
+    const sunat: MesSunat["sunat"] = {
+      sinPago: "vencido",
+      pagos: [{ currency: "PEN", amountCents: 50_00 }],
+    };
+
+    expect(estados({ sunat }, "vencido")).toEqual({ PEN: "pagado", USD: "sin deuda" });
+  });
+
+  it.each(["vencido", "pendiente"] as const)(
+    "con estimado y sin pago en su moneda queda %s",
+    (sinPago) => {
+      const rentas: MesSunat["rentas"] = [
+        { currency: "USD", baseCents: 100_00, estimadoCents: 5_00 },
+      ];
+      const sunat: MesSunat["sunat"] = { sinPago, pagos: [{ currency: "PEN", amountCents: 50_00 }] };
+
+      expect(estados({ rentas, sunat }, sinPago)).toEqual({ PEN: "pagado", USD: sinPago });
+    },
+  );
+});
+
 describe("getResumenSunatAnual", () => {
   it("da 12 filas por moneda, con ceros en los meses sin datos", async () => {
     const [pen, usd] = await getResumenSunatAnual(2026, {}, HOY);
@@ -101,8 +140,8 @@ describe("getResumenSunatAnual", () => {
       sunat: { pagadoCents: 5_000, diferenciaCents: -1_200 },
       estado: "pagado",
     });
-    expect(pen.filas[9].estado).toBe("vencido");
-    expect(pen.filas[11].estado).toBe("sin fecha");
+    expect(pen.filas[9].estado).toBe("sin deuda");
+    expect(pen.filas[11].estado).toBe("sin deuda");
   });
 
   it("no marca como pagada la moneda con estimado y sin pago propio", async () => {
