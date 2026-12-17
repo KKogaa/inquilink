@@ -19,6 +19,7 @@ import {
 import { chargePaidCents, getTenantHistory, totalsByCurrency } from "@/lib/inquilino-historial";
 import { formatMoney } from "@/lib/money";
 import { formatDate, formatPeriod } from "@/lib/period";
+import { currentRentCents } from "@/lib/renta-cambio";
 import { accessDenied } from "../acceso";
 
 export default async function TenantHistoryPage({ params }: PageProps<"/inquilinos/[id]">) {
@@ -95,7 +96,7 @@ function LeaseHistory({ lease }: { lease: Lease }) {
         <p className="text-sm text-black/60 dark:text-white/60">
           {LEASE_STATUS_LABEL[lease.status as LeaseStatus]} · {formatDate(lease.startDate)} —{" "}
           {lease.endDate ? formatDate(lease.endDate) : "sin fecha de fin"} · Alquiler{" "}
-          {money(lease.rentCents, lease.currency)}
+          {money(currentRentCents(lease), lease.currency)}
         </p>
       </div>
 

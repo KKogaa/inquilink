@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { rentaVigente } from "../domain";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 const requireOwner = vi.hoisted(() => vi.fn());
 vi.mock("../auth", async () => {
@@ -24,6 +26,9 @@ delete process.env.DATABASE_AUTH_TOKEN;
 const { db } = await import("../db");
 const { generateRentCharges, getLeaseRowsForPeriod, startLease } = await import("../queries");
 const { changeRentAction } = await import("../../app/contratos/[id]/renta/actions");
+const { currentRentCents, getRentHistory } = await import("../renta-cambio");
+const { RentHistorySection } = await import("../../app/contratos/[id]/renta/rent-history");
+const { default: TenantHistoryPage } = await import("../../app/inquilinos/[id]/page");
 const { UnauthorizedError } = await import("../auth");
 
 const day = (iso: string) => new Date(iso);
@@ -165,6 +170,41 @@ describe("cambio de alquiler a mitad del contrato", () => {
     await expect(change("2027-03", "1300")).rejects.toThrow(saved());
 
     expect(await db.rentChange.findMany()).toMatchObject([{ rentCents: 130000 }]);
+  });
+});
+
+describe("historial y alquiler vigente", () => {
+  it("lista el alquiler inicial y cada cambio en orden de vigencia", async () => {
+    await expect(change("2027-06", "1500")).rejects.toThrow(saved());
+    await expect(change("2027-03", "1200")).rejects.toThrow(saved());
+
+    const history = (await getRentHistory(leaseId))!;
+    const html = renderToStaticMarkup(createElement(RentHistorySection, { history }));
+
+    expect(html).toMatch(/enero 2027 \(inicial\).*1,000\.00.*marzo 2027.*1,200\.00.*junio 2027.*1,500\.00/);
+  });
+
+  it("cambia de mes segun la hora de Lima", () => {
+    const lease = {
+      rentCents: 100,
+      rentChanges: [{ effectiveYear: 2027, effectiveMonth: 3, rentCents: 200 }],
+    };
+
+    expect(currentRentCents(lease, new Date("2027-03-01T04:59:00Z"))).toBe(100);
+    expect(currentRentCents(lease, new Date("2027-03-01T05:00:00Z"))).toBe(200);
+  });
+
+  it("muestra el alquiler vigente en el historial del inquilino", async () => {
+    await db.lease.update({ where: { id: leaseId }, data: { startDate: day("2020-01-01") } });
+    await expect(change("2020-02", "1200")).rejects.toThrow(saved());
+    const { tenantId } = await db.lease.findUniqueOrThrow({ where: { id: leaseId } });
+
+    const page = await TenantHistoryPage({
+      params: Promise.resolve({ id: tenantId }),
+      searchParams: Promise.resolve({}),
+    });
+
+    expect(renderToStaticMarkup(page)).toContain("1,200.00");
   });
 });
 

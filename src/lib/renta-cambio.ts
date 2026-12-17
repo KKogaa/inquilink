@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
-import { rentaVigente, type Currency } from "./domain";
+import { rentaVigente, type Currency, type RentTerms } from "./domain";
 import { parseAmountToCents } from "./money";
 import { formatPeriod, parsePeriodKey, type Period } from "./period";
 
@@ -143,10 +143,10 @@ export async function getRentHistory(leaseId: string) {
 
 export type RentHistory = NonNullable<Awaited<ReturnType<typeof getRentHistory>>>;
 
-export function currentRentCents(history: RentHistory, today = new Date()): number {
+export function currentRentCents(lease: RentTerms, today = new Date()): number {
   const [year, month] = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" })
     .format(today)
     .split("-")
     .map(Number);
-  return rentaVigente(history, { year, month });
+  return rentaVigente(lease, { year, month });
 }

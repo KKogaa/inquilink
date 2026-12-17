@@ -10,6 +10,7 @@ export async function getTenantHistory(id: string) {
         orderBy: { startDate: "desc" },
         include: {
           unit: true,
+          rentChanges: true,
           charges: {
             orderBy: [{ periodYear: "asc" }, { periodMonth: "asc" }, { type: "asc" }],
             include: { payments: true },
