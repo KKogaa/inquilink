@@ -104,6 +104,8 @@ Decisiones:
   cobrado contra lo pagado y la fecha de vencimiento.
 - **Los cargos del mes se generan con `generateRentCharges()`** y la operacion es
   idempotente, asi que se puede volver a ejecutar sin duplicar.
+- **El alquiler cambia por mes de vigencia** (`RentChange`): `Lease.rentCents` es el inicial y
+  `rentaVigente()` es la unica fuente del alquiler de un periodo. Un cargo con pagos no se modifica.
 - **La garantia y el mes adelantado se tratan distinto**, aunque se cobren el mismo dia:
   ver la seccion siguiente.
 

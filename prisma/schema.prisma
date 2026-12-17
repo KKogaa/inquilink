@@ -104,10 +104,27 @@ model Lease {
   charges          Charge[]
   payments         Payment[]
   depositMovements DepositMovement[]
+  rentChanges      RentChange[]
 
   @@index([unitId])
   @@index([tenantId])
   @@index([status])
+}
+
+/// Nuevo alquiler desde un mes en adelante, en la moneda del contrato.
+/// Lease.rentCents queda como el alquiler inicial; el vigente lo da rentaVigente().
+model RentChange {
+  id             String   @id @default(cuid())
+  leaseId        String
+  effectiveYear  Int
+  effectiveMonth Int // 1-12
+  rentCents      Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  lease Lease @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+
+  @@unique([leaseId, effectiveYear, effectiveMonth])
 }
 
 /// Obligacion de pago de un periodo (alquiler del mes, mantenimiento, mora, etc.).

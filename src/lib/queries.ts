@@ -8,6 +8,7 @@ import {
   depositState,
   leaseDatesOverlap,
   LeaseOverlapError,
+  rentaVigente,
   type ChargeStatus,
   type ChargeType,
   type Currency,
@@ -46,6 +47,7 @@ export async function getLeaseRowsForPeriod(
     include: {
       unit: { include: { property: true } },
       tenant: true,
+      rentChanges: true,
       charges: {
         where: { periodYear: period.year, periodMonth: period.month },
         include: { payments: true },
@@ -62,6 +64,9 @@ export async function getLeaseRowsForPeriod(
     );
     const dueDate = lease.charges[0]?.dueDate ?? dueDateFor(period, lease.dueDay);
 
+    // Si el periodo aun no se genero, mostramos el alquiler vigente como referencia.
+    const expectedCents = chargedCents || rentaVigente(lease, period);
+
     return {
       leaseId: lease.id,
       unitLabel: lease.unit.label,
@@ -70,10 +75,9 @@ export async function getLeaseRowsForPeriod(
       tenantName: lease.tenant.fullName,
       currency: lease.currency as Currency,
       dueDate,
-      // Si el periodo aun no se genero, mostramos el alquiler pactado como referencia.
-      chargedCents: chargedCents || lease.rentCents,
+      chargedCents: expectedCents,
       paidCents,
-      status: chargeStatus(chargedCents || lease.rentCents, paidCents, dueDate, today),
+      status: chargeStatus(expectedCents, paidCents, dueDate, today),
     };
   });
 }
@@ -115,6 +119,7 @@ export async function generateRentCharges(
       OR: [{ endDate: null }, { endDate: { gte: periodStart } }],
       ...(scope.propertyId ? { unit: { propertyId: scope.propertyId } } : {}),
     },
+    include: { rentChanges: true },
   });
 
   const type: ChargeType = "RENT";
@@ -140,7 +145,7 @@ export async function generateRentCharges(
       periodYear: period.year,
       periodMonth: period.month,
       dueDate: dueDateFor(period, lease.dueDay),
-      amountCents: lease.rentCents,
+      amountCents: rentaVigente(lease, period),
       currency: lease.currency,
     })),
   });

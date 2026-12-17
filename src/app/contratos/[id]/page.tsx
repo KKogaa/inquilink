@@ -17,6 +17,8 @@ import {
 } from "@/lib/domain";
 import { formatMoney } from "@/lib/money";
 import { formatDate, formatPeriod } from "@/lib/period";
+import { currentRentCents, getRentHistory } from "@/lib/renta-cambio";
+import { RentHistorySection } from "./renta/rent-history";
 
 export default async function LeasePage({ params }: PageProps<"/contratos/[id]">) {
   try {
@@ -28,13 +30,14 @@ export default async function LeasePage({ params }: PageProps<"/contratos/[id]">
 
   const { id } = await params;
   const lease = await getLeaseDetail(id);
-  if (!lease) notFound();
+  const history = await getRentHistory(id);
+  if (!lease || !history) notFound();
 
   const optionalDate = (date: Date | null) => (date ? formatDate(date) : "—");
 
   const terms: [string, string][] = [
     ["Estado", LEASE_STATUS_LABEL[lease.status as LeaseStatus]],
-    ["Alquiler mensual", money(lease.rentCents, lease.currency)],
+    ["Alquiler mensual", money(currentRentCents(history), lease.currency)],
     ["Dia de vencimiento", String(lease.dueDay)],
     ["Inicio", formatDate(lease.startDate)],
     ["Fin", optionalDate(lease.endDate)],
@@ -65,6 +68,8 @@ export default async function LeasePage({ params }: PageProps<"/contratos/[id]">
           </div>
         ))}
       </dl>
+
+      <RentHistorySection history={history} />
 
       <Section title="Cargos" empty="Sin cargos todavia." count={lease.charges.length}>
         {lease.charges.map((charge) => (
