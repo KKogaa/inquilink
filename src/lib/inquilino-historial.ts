@@ -48,7 +48,6 @@ export type CurrencyTotals = {
   heldCents: number;
 };
 
-/** Totales de uno o varios contratos, separados por moneda: nunca se suman entre si. */
 export function totalsByCurrency(leases: LeaseAmounts[]): CurrencyTotals[] {
   const charges = leases.flatMap((lease) => lease.charges);
   const payments = leases.flatMap((lease) => lease.payments);
