@@ -74,6 +74,7 @@ export async function getLeaseDetail(id: string) {
     include: {
       unit: { include: { property: true } },
       tenant: true,
+      rentChanges: true,
       charges: {
         orderBy: [{ periodYear: "asc" }, { periodMonth: "asc" }, { type: "asc" }],
         include: { payments: true },

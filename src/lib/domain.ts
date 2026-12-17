@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { formatDate } from "./period";
+import { formatDate, type Period } from "./period";
 
 export const CURRENCIES = ["PEN", "USD"] as const;
 export const DOC_TYPES = ["DNI", "CE", "PASAPORTE", "RUC"] as const;
@@ -267,4 +267,19 @@ export class LeaseOverlapError extends Error {
     );
     this.name = "LeaseOverlapError";
   }
+}
+
+export type RentTerms = {
+  rentCents: number;
+  rentChanges: { effectiveYear: number; effectiveMonth: number; rentCents: number }[];
+};
+
+/** Alquiler de un periodo: el ultimo cambio que ya rige, o el inicial del contrato. */
+export function rentaVigente(lease: RentTerms, period: Period): number {
+  const month = (year: number, monthOfYear: number) => year * 12 + monthOfYear;
+  const target = month(period.year, period.month);
+  const [latest] = lease.rentChanges
+    .filter((change) => month(change.effectiveYear, change.effectiveMonth) <= target)
+    .sort((a, b) => month(b.effectiveYear, b.effectiveMonth) - month(a.effectiveYear, a.effectiveMonth));
+  return latest?.rentCents ?? lease.rentCents;
 }
