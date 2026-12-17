@@ -2,6 +2,10 @@
   "name": "inquilink",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@9.14.4",
+  "pnpm": {
+    "onlyBuiltDependencies": ["@prisma/client", "@prisma/engines", "esbuild", "prisma", "unrs-resolver"]
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",

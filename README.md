@@ -14,12 +14,12 @@ Maneja varios edificios a la vez, y cada edificio lleva su propio padron de inqu
 ## Puesta en marcha
 
 ```bash
-npm install
+pnpm install
 cp .env.example .env
 # pega tus claves de Clerk en .env (ver "Autenticacion")
-npm run db:migrate    # crea dev.db en la raiz y aplica migraciones
-npm run db:seed       # datos de ejemplo
-npm run dev           # http://localhost:3000
+pnpm run db:migrate    # crea dev.db en la raiz y aplica migraciones
+pnpm run db:seed       # datos de ejemplo
+pnpm run dev           # http://localhost:3000
 ```
 
 Sin claves de Clerk validas la app no arranca: toda ruta distinta de `/sign-in` y
@@ -62,15 +62,15 @@ incluyen.
 
 | Script | Descripcion |
 | --- | --- |
-| `npm run dev` | Servidor de desarrollo |
-| `npm run build` / `npm start` | Build y servidor de produccion |
-| `npm run db:migrate` | Crear/aplicar migraciones (`prisma migrate dev`) |
-| `npm run db:generate` | Regenerar Prisma Client en `src/generated/prisma` |
-| `npm run db:studio` | Explorar la base en Prisma Studio |
-| `npm run db:seed` | Cargar datos de ejemplo |
-| `npm run test` | Pruebas unitarias (Vitest) |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm run lint` | ESLint |
+| `pnpm run dev` | Servidor de desarrollo |
+| `pnpm run build` / `pnpm start` | Build y servidor de produccion |
+| `pnpm run db:migrate` | Crear/aplicar migraciones (`prisma migrate dev`) |
+| `pnpm run db:generate` | Regenerar Prisma Client en `src/generated/prisma` |
+| `pnpm run db:studio` | Explorar la base en Prisma Studio |
+| `pnpm run db:seed` | Cargar datos de ejemplo |
+| `pnpm run test` | Pruebas unitarias (Vitest) |
+| `pnpm run typecheck` | `tsc --noEmit` |
+| `pnpm run lint` | ESLint |
 
 ## Modelo de datos
 
@@ -194,8 +194,8 @@ src/lib/queries.ts       consultas del tablero (con filtro de edificio), cargos,
 - **Bases**: produccion usa la base Turso `inquilink`, los previews usan `inquilink-preview`.
   Variables en Vercel: `DATABASE_URL` (`libsql://...`) y `DATABASE_AUTH_TOKEN`, ademas de las de Clerk
   e `INQUILINK_ALLOWED_EMAILS`.
-- Las migraciones se siguen creando en local con `npm run db:migrate`; el build las aplica en Turso
-  (registro en la tabla `_turso_migrations`). Para aplicarlas a mano: `npm run db:migrate:turso`
+- Las migraciones se siguen creando en local con `pnpm run db:migrate`; el build las aplica en Turso
+  (registro en la tabla `_turso_migrations`). Para aplicarlas a mano: `pnpm run db:migrate:turso`
   con `DATABASE_URL` y `DATABASE_AUTH_TOKEN` apuntando a la base.
 
 ## Pendiente

@@ -43,5 +43,5 @@ Lee el README para el modelo de datos y los scripts.
 - **Cada pagina nueva empieza con `await requireOwner()`**, igual que las actions. Sin eso la
   pagina queda publica. No envuelvas `requireOwner()` en un catch generico: la redireccion a
   `/sign-in` viaja como excepcion. Ataja solo `UnauthorizedError`.
-- Despues de tocar `prisma/schema.prisma`: `npm run db:migrate` y `npm run db:generate`.
-- Antes de dar por terminado un cambio: `npm run typecheck && npm run test && npm run lint`.
+- Despues de tocar `prisma/schema.prisma`: `pnpm run db:migrate` y `pnpm run db:generate`.
+- Antes de dar por terminado un cambio: `pnpm run typecheck && pnpm run test && pnpm run lint`.
