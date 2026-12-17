@@ -55,6 +55,10 @@ export async function eliminarPago1683(id: string): Promise<void> {
   await db.sunatPago.deleteMany({ where: { id } });
 }
 
+function sumarCents(pagos: { amountCents: number }[]): number {
+  return pagos.reduce((sum, pago) => sum + pago.amountCents, 0);
+}
+
 export function compararConEstimado(
   pagos: { currency: string; amountCents: number }[],
   estimados: { currency: Currency; estimadoCents: number }[],
@@ -62,7 +66,7 @@ export function compararConEstimado(
   const pagado = Map.groupBy(pagos, (pago) => pago.currency);
   const estimado = new Map(estimados.map((item) => [item.currency, item.estimadoCents]));
   return CURRENCIES.filter((currency) => pagado.has(currency)).map((currency) => {
-    const pagadoCents = pagado.get(currency)!.reduce((sum, pago) => sum + pago.amountCents, 0);
+    const pagadoCents = sumarCents(pagado.get(currency)!);
     const estimadoCents = estimado.get(currency) ?? 0;
     return { currency, pagadoCents, estimadoCents, diferenciaCents: pagadoCents - estimadoCents };
   });
