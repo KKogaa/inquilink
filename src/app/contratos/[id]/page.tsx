@@ -29,7 +29,6 @@ export default async function LeasePage({ params }: PageProps<"/contratos/[id]">
   const lease = await getLeaseDetail(id);
   if (!lease) notFound();
 
-  const money = (cents: number, currency: string) => formatMoney(cents, currency as Currency);
   const optionalDate = (date: Date | null) => (date ? formatDate(date) : "—");
 
   const terms: [string, string][] = [
@@ -63,17 +62,9 @@ export default async function LeasePage({ params }: PageProps<"/contratos/[id]">
       </dl>
 
       <Section title="Cargos" empty="Sin cargos todavia." count={lease.charges.length}>
-        {lease.charges.map((charge) => {
-          const paidCents = charge.payments.reduce((sum, payment) => sum + payment.amountCents, 0);
-          return (
-            <Item
-              key={charge.id}
-              title={`${CHARGE_TYPE_LABEL[charge.type as ChargeType]} — ${formatPeriod({ year: charge.periodYear, month: charge.periodMonth })}`}
-              detail={`Vence ${formatDate(charge.dueDate)} · Pagado ${money(paidCents, charge.currency)}`}
-              amount={money(charge.amountCents, charge.currency)}
-            />
-          );
-        })}
+        {lease.charges.map((charge) => (
+          <ChargeItem key={charge.id} charge={charge} />
+        ))}
       </Section>
 
       <Section title="Pagos" empty="Sin pagos registrados todavia." count={lease.payments.length}>
@@ -106,6 +97,24 @@ export default async function LeasePage({ params }: PageProps<"/contratos/[id]">
         ))}
       </Section>
     </div>
+  );
+}
+
+function money(cents: number, currency: string): string {
+  return formatMoney(cents, currency as Currency);
+}
+
+type Charge = NonNullable<Awaited<ReturnType<typeof getLeaseDetail>>>["charges"][number];
+
+function ChargeItem({ charge }: { charge: Charge }) {
+  const paidCents = charge.payments.reduce((sum, payment) => sum + payment.amountCents, 0);
+  const period = formatPeriod({ year: charge.periodYear, month: charge.periodMonth });
+  return (
+    <Item
+      title={`${CHARGE_TYPE_LABEL[charge.type as ChargeType]} — ${period}`}
+      detail={`Vence ${formatDate(charge.dueDate)} · Pagado ${money(paidCents, charge.currency)}`}
+      amount={money(charge.amountCents, charge.currency)}
+    />
   );
 }
 

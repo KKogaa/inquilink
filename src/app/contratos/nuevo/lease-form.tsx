@@ -39,15 +39,10 @@ export function LeaseForm({ properties, today }: { properties: PropertyOptions[]
           <option value="" disabled>
             Selecciona una unidad
           </option>
-          {properties.map((property) => (
-            <optgroup key={property.id} label={property.name}>
-              {property.units.map((unit) => (
-                <option key={unit.id} value={unit.id}>
-                  {unit.label} — {property.name}
-                </option>
-              ))}
-            </optgroup>
-          ))}
+          <PropertyGroups
+            properties={properties}
+            options={(property) => property.units.map((unit) => ({ id: unit.id, label: unit.label }))}
+          />
         </select>
       </label>
 
@@ -57,15 +52,12 @@ export function LeaseForm({ properties, today }: { properties: PropertyOptions[]
           <option value="" disabled>
             Selecciona un inquilino
           </option>
-          {properties.map((property) => (
-            <optgroup key={property.id} label={property.name}>
-              {property.tenants.map((tenant) => (
-                <option key={tenant.id} value={tenant.id}>
-                  {tenant.fullName} — {property.name}
-                </option>
-              ))}
-            </optgroup>
-          ))}
+          <PropertyGroups
+            properties={properties}
+            options={(property) =>
+              property.tenants.map((tenant) => ({ id: tenant.id, label: tenant.fullName }))
+            }
+          />
         </select>
       </label>
 
@@ -149,5 +141,35 @@ export function LeaseForm({ properties, today }: { properties: PropertyOptions[]
         {state && <span className="text-sm text-rose-600">{state.error}</span>}
       </div>
     </form>
+  );
+}
+
+function PropertyGroups({
+  properties,
+  options,
+}: {
+  properties: PropertyOptions[];
+  options: (property: PropertyOptions) => { id: string; label: string }[];
+}) {
+  return properties.map((property) => (
+    <OptionGroup key={property.id} property={property.name} options={options(property)} />
+  ));
+}
+
+function OptionGroup({
+  property,
+  options,
+}: {
+  property: string;
+  options: { id: string; label: string }[];
+}) {
+  return (
+    <optgroup label={property}>
+      {options.map((option) => (
+        <option key={option.id} value={option.id}>
+          {option.label} — {property}
+        </option>
+      ))}
+    </optgroup>
   );
 }

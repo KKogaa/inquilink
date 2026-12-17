@@ -2,8 +2,20 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClient } from "@libsql/client";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CrossPropertyLeaseError, leaseDatesOverlap, LeaseOverlapError } from "../domain";
+
+const requireOwner = vi.hoisted(() => vi.fn());
+vi.mock("../auth", async () => {
+  class UnauthorizedError extends Error {}
+  return { requireOwner, UnauthorizedError };
+});
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  redirect: (path: string) => {
+    throw new Error(`redirect:${path}`);
+  },
+}));
 
 const dir = mkdtempSync(join(tmpdir(), "inquilink-test-"));
 process.env.DATABASE_URL = `file:${join(dir, "test.db")}`;
@@ -12,6 +24,8 @@ delete process.env.DATABASE_AUTH_TOKEN;
 const { db } = await import("../db");
 const { startLease } = await import("../queries");
 const { newLeaseSchema } = await import("../contratos");
+const { createLeaseAction } = await import("../../app/contratos/actions");
+const { UnauthorizedError } = await import("../auth");
 
 const day = (iso: string) => new Date(iso);
 
@@ -136,6 +150,58 @@ describe("startLease", () => {
     await expect(startLease({ ...terms(), tenantId: other.tenants[0].id })).rejects.toThrow(
       CrossPropertyLeaseError,
     );
+    expect(await countRecords()).toEqual(NOTHING);
+  });
+});
+
+describe("createLeaseAction", () => {
+  function formData(change: Record<string, string> = {}) {
+    const data = new FormData();
+    const fields = {
+      unitId,
+      tenantId,
+      startDate: "2027-01-01",
+      endDate: "",
+      signedAt: "2026-12-20",
+      rent: "1800",
+      currency: "PEN",
+      dueDay: "5",
+      deposit: "1800",
+      advance: "1800",
+      depositReceived: "on",
+      advancePaid: "on",
+      method: "TRANSFER",
+      ...change,
+    };
+    for (const [name, value] of Object.entries(fields)) data.set(name, value);
+    return data;
+  }
+
+  it("crea el contrato y lleva a su detalle", async () => {
+    await expect(createLeaseAction(formData())).rejects.toThrow(/^redirect:\/contratos\/.+/);
+    expect(await countRecords()).toEqual(ONE_EACH);
+  });
+
+  it("devuelve el error de validacion sin guardar nada", async () => {
+    await expect(createLeaseAction(formData({ rent: "0" }))).resolves.toEqual({
+      error: "El alquiler debe ser mayor a cero",
+    });
+    expect(await countRecords()).toEqual(NOTHING);
+  });
+
+  it("devuelve el cruce de fechas como error del formulario", async () => {
+    await startLease(terms());
+
+    const result = await createLeaseAction(formData());
+
+    expect(result.error).toContain("Ana Prueba");
+    expect(await countRecords()).toEqual(ONE_EACH);
+  });
+
+  it("no crea nada para una cuenta sin acceso", async () => {
+    requireOwner.mockRejectedValueOnce(new UnauthorizedError("Sin acceso"));
+
+    await expect(createLeaseAction(formData())).resolves.toEqual({ error: "Sin acceso" });
     expect(await countRecords()).toEqual(NOTHING);
   });
 });

@@ -11,7 +11,7 @@ export default async function NewLeasePage() {
   }
 
   const properties = await getLeaseFormOptions();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(new Date());
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
