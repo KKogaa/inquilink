@@ -95,7 +95,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
         </form>
       </section>
 
-      {properties.length > 1 && (
+      {properties.length > 0 && (
         <nav className="flex flex-wrap gap-2">
           <PropertyTab href={{ pathname: "/", query: { periodo: key } }} active={!selectedId}>
             Todos los edificios

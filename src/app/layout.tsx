@@ -38,6 +38,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               </span>
               <div className="ml-auto flex items-center gap-3">
                 <Show when="signed-in">
+                  <Link href="/edificios" className="text-sm">
+                    Edificios
+                  </Link>
                   <UserButton />
                 </Show>
                 <Show when="signed-out">
