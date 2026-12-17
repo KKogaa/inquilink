@@ -52,7 +52,9 @@ export default async function TenantsPage({ searchParams }: PageProps<"/inquilin
             <ul className="divide-y divide-black/10 text-sm dark:divide-white/15">
               {roster.tenants.map((tenant) => (
                 <li key={tenant.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
-                  <span className="font-medium">{tenant.fullName}</span>
+                  <Link href={`/inquilinos/${tenant.id}`} className="font-medium underline">
+                    {tenant.fullName}
+                  </Link>
                   <span>
                     {DOC_TYPE_LABEL[tenant.docType as DocType]} {tenant.docNumber}
                   </span>
