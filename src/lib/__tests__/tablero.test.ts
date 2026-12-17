@@ -7,6 +7,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth", () => ({ requireOwner: vi.fn(), UnauthorizedError: class extends Error {} }));
 vi.mock("@/components/payment-form", () => ({ PaymentForm: () => null }));
+// Componente async: renderToStaticMarkup no lo resuelve.
+vi.mock("@/components/aviso-1683", () => ({ Aviso1683: () => null }));
 vi.mock("@/components/deposit-forms", () => ({
   DepositMovementForm: () => null,
   MoveOutForm: () => null,

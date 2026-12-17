@@ -2,6 +2,7 @@ import Link from "next/link";
 import { generateChargesForPeriod } from "./actions";
 import { PaymentForm } from "@/components/payment-form";
 import { NoAccess } from "@/components/no-access";
+import { Aviso1683 } from "@/components/aviso-1683";
 import { GuiaArranque } from "@/components/guia-arranque";
 import { contarContratosActivos, etapaArranque, mostrarSoloGuia } from "@/lib/arranque";
 import { requireOwner, UnauthorizedError } from "@/lib/auth";
@@ -80,6 +81,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
 
   return (
     <div className="flex flex-col gap-10">
+      <Aviso1683 />
       <section className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
