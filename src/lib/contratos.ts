@@ -17,7 +17,13 @@ const optionalAmountSchema = z
   .transform((value) => value.trim() || "0")
   .pipe(amountSchema);
 
-const dateSchema = (message: string) => z.iso.date(message).transform((value) => new Date(value));
+export const dateSchema = (message: string) => z.iso.date(message).transform((value) => new Date(value));
+
+export const dueDaySchema = z.coerce
+  .number()
+  .int("El dia de vencimiento debe ser un numero entero")
+  .min(1, "El dia de vencimiento va de 1 a 31")
+  .max(31, "El dia de vencimiento va de 1 a 31");
 
 const checkboxSchema = z
   .literal("on")
@@ -33,11 +39,7 @@ export const newLeaseSchema = z
     signedAt: dateSchema("Fecha de firma invalida"),
     rent: amountSchema.pipe(z.number().positive("El alquiler debe ser mayor a cero")),
     currency: currencySchema,
-    dueDay: z.coerce
-      .number()
-      .int("El dia de vencimiento debe ser un numero entero")
-      .min(1, "El dia de vencimiento va de 1 a 31")
-      .max(31, "El dia de vencimiento va de 1 a 31"),
+    dueDay: dueDaySchema,
     deposit: optionalAmountSchema,
     advance: optionalAmountSchema,
     depositReceived: checkboxSchema,

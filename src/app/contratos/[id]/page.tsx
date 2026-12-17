@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireOwner, UnauthorizedError } from "@/lib/auth";
 import { getLeaseDetail } from "@/lib/contratos";
@@ -41,6 +42,7 @@ export default async function LeasePage({ params }: PageProps<"/contratos/[id]">
     ["Garantia pactada", money(lease.depositCents, lease.currency)],
     ["Mes adelantado", money(lease.advanceCents, lease.currency)],
     ["Preaviso", `${lease.noticeDays} dias`],
+    ["Notas", lease.notes ?? "—"],
   ];
 
   return (
@@ -50,6 +52,9 @@ export default async function LeasePage({ params }: PageProps<"/contratos/[id]">
           {lease.unit.label} — {lease.tenant.fullName}
         </h1>
         <p className="text-sm text-black/60 dark:text-white/60">{lease.unit.property.name}</p>
+        <Link href={`/contratos/${lease.id}/editar`} className="text-sm underline">
+          Editar
+        </Link>
       </div>
 
       <dl className="grid gap-3 text-sm sm:grid-cols-3">
