@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
 import {
   assertSameProperty,
@@ -5,6 +6,8 @@ import {
   depositHeldCents,
   depositSettlement,
   depositState,
+  leaseDatesOverlap,
+  LeaseOverlapError,
   type ChargeStatus,
   type ChargeType,
   type Currency,
@@ -149,7 +152,14 @@ export async function generateRentCharges(
  * Alta de contrato. Verifica que la unidad y el inquilino sean del mismo edificio:
  * la base no puede expresar esa regla, asi que vive aqui y todo alta debe pasar por esta funcion.
  */
-export async function createLease(input: {
+export async function createLease(
+  input: NewLease,
+  tx?: Prisma.TransactionClient,
+): ReturnType<typeof insertLease> {
+  return tx ? insertLease(input, tx) : db.$transaction((own) => insertLease(input, own));
+}
+
+type NewLease = {
   unitId: string;
   tenantId: string;
   startDate: Date;
@@ -162,15 +172,30 @@ export async function createLease(input: {
   signedAt?: Date | null;
   noticeDays?: number;
   notes?: string | null;
-}) {
-  const [unit, tenant] = await Promise.all([
-    db.unit.findUniqueOrThrow({ where: { id: input.unitId }, select: { propertyId: true } }),
-    db.tenant.findUniqueOrThrow({ where: { id: input.tenantId }, select: { propertyId: true } }),
-  ]);
+};
+
+async function insertLease(input: NewLease, tx: Prisma.TransactionClient) {
+  const unit = await tx.unit.findUniqueOrThrow({
+    where: { id: input.unitId },
+    select: { propertyId: true },
+  });
+  const tenant = await tx.tenant.findUniqueOrThrow({
+    where: { id: input.tenantId },
+    select: { propertyId: true },
+  });
 
   assertSameProperty(unit.propertyId, tenant.propertyId);
 
-  return db.lease.create({
+  const active = await tx.lease.findMany({
+    where: { unitId: input.unitId, status: "ACTIVE" },
+    include: { tenant: true },
+    orderBy: { startDate: "asc" },
+  });
+  const dates = { startDate: input.startDate, endDate: input.endDate ?? null };
+  const clash = active.find((lease) => leaseDatesOverlap(lease, dates));
+  if (clash) throw new LeaseOverlapError({ ...clash, tenantName: clash.tenant.fullName });
+
+  return tx.lease.create({
     data: {
       unitId: input.unitId,
       tenantId: input.tenantId,
@@ -193,20 +218,24 @@ export async function createLease(input: {
  * ledger de custodia y el mes por adelantado se registra como pago del alquiler
  * del primer periodo, que es lo que realmente es.
  */
-export async function startLease(
-  input: Parameters<typeof createLease>[0] & {
-    signedAt: Date;
-    depositReceived?: boolean;
-    advancePaid?: boolean;
-    method?: string;
-  },
-) {
-  const lease = await createLease(input);
+export async function startLease(input: LeaseStart) {
+  return db.$transaction((tx) => signLease(input, tx));
+}
+
+type LeaseStart = NewLease & {
+  signedAt: Date;
+  depositReceived?: boolean;
+  advancePaid?: boolean;
+  method?: string;
+};
+
+async function signLease(input: LeaseStart, tx: Prisma.TransactionClient) {
+  const lease = await createLease(input, tx);
   const period = { year: input.startDate.getUTCFullYear(), month: input.startDate.getUTCMonth() + 1 };
   const method = input.method ?? "TRANSFER";
 
   if (input.depositReceived && lease.depositCents > 0) {
-    await db.depositMovement.create({
+    await tx.depositMovement.create({
       data: {
         leaseId: lease.id,
         type: "RECEIVED",
@@ -221,7 +250,7 @@ export async function startLease(
 
   if (input.advancePaid && lease.advanceCents > 0) {
     // El adelanto necesita el cargo del primer mes para imputarse contra el.
-    const charge = await db.charge.upsert({
+    const charge = await tx.charge.upsert({
       where: {
         leaseId_type_periodYear_periodMonth: {
           leaseId: lease.id,
@@ -242,7 +271,7 @@ export async function startLease(
       },
     });
 
-    await db.payment.create({
+    await tx.payment.create({
       data: {
         leaseId: lease.id,
         chargeId: charge.id,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatDate } from "./period";
 
 export const CURRENCIES = ["PEN", "USD"] as const;
 export const DOC_TYPES = ["DNI", "CE", "PASAPORTE", "RUC"] as const;
@@ -38,6 +39,12 @@ export function chargeStatus(
   if (paidCents > 0) return "PARTIAL";
   return "PENDING";
 }
+
+export const LEASE_STATUS_LABEL: Record<LeaseStatus, string> = {
+  ACTIVE: "Activo",
+  ENDED: "Terminado",
+  PENDING: "Pendiente",
+};
 
 export const CHARGE_STATUS_LABEL: Record<ChargeStatus, string> = {
   PAID: "Pagado",
@@ -227,9 +234,9 @@ export type TenantInput = z.infer<typeof tenantSchema>;
 
 /** Un contrato solo puede unir una unidad y un inquilino del mismo edificio. */
 export class CrossPropertyLeaseError extends Error {
-  constructor(unitProperty: string, tenantProperty: string) {
+  constructor() {
     super(
-      `El inquilino pertenece al edificio ${tenantProperty} y la unidad al edificio ${unitProperty}. ` +
+      "El inquilino y la unidad son de edificios distintos. " +
         "Registra al inquilino en el edificio de la unidad.",
     );
     this.name = "CrossPropertyLeaseError";
@@ -238,6 +245,26 @@ export class CrossPropertyLeaseError extends Error {
 
 export function assertSameProperty(unitPropertyId: string, tenantPropertyId: string): void {
   if (unitPropertyId !== tenantPropertyId) {
-    throw new CrossPropertyLeaseError(unitPropertyId, tenantPropertyId);
+    throw new CrossPropertyLeaseError();
+  }
+}
+
+export type LeaseDates = { startDate: Date; endDate: Date | null };
+
+export function leaseDatesOverlap(a: LeaseDates, b: LeaseDates): boolean {
+  return (
+    (a.endDate === null || b.startDate <= a.endDate) &&
+    (b.endDate === null || a.startDate <= b.endDate)
+  );
+}
+
+export class LeaseOverlapError extends Error {
+  constructor(existing: LeaseDates & { tenantName: string }) {
+    const until = existing.endDate ? `al ${formatDate(existing.endDate)}` : "sin fecha de fin";
+    super(
+      `La unidad ya tiene un contrato activo en esas fechas: el de ${existing.tenantName} ` +
+        `(del ${formatDate(existing.startDate)} ${until}).`,
+    );
+    this.name = "LeaseOverlapError";
   }
 }
