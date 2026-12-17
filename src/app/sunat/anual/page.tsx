@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireOwner, UnauthorizedError } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
-import { currentPeriod, formatPeriod, periodKey } from "@/lib/period";
+import { currentPeriod, formatPeriod } from "@/lib/period";
 import { getProperties } from "@/lib/queries";
 import { anioSchema } from "@/lib/resumen-anual";
 import type { MontosAnuales, ResumenMoneda } from "@/lib/sunat-anual";
@@ -123,16 +123,10 @@ function Tabla({
           </thead>
           <tbody>
             {filas.map((fila) => {
-              const period = { year, month: fila.month };
               return (
                 <tr key={fila.month} className="border-t border-black/10 dark:border-white/15">
                   <td className="px-4 py-3">
-                    <Link
-                      href={{ pathname: "/sunat", query: { periodo: periodKey(period) } }}
-                      className="hover:underline"
-                    >
-                      {formatPeriod(period)}
-                    </Link>
+                    {formatPeriod({ year, month: fila.month })}
                   </td>
                   <Montos montos={fila} currency={currency} />
                   {fila.estado && <td className="px-4 py-3">{ESTADO_MES_1683_LABELS[fila.estado]}</td>}

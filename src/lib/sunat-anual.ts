@@ -4,7 +4,7 @@ import type { EstadoMes1683 } from "./sunat-pago";
 export type MesSunat = {
   month: number;
   rentas: { currency: Currency; baseCents: number; estimadoCents: number }[];
-  sunat: { estado: EstadoMes1683; pagos: { currency: string; amountCents: number }[] } | null;
+  sunat: { estado: EstadoMes1683; sinPago: EstadoMes1683; pagos: { currency: string; amountCents: number }[] } | null;
 };
 
 export type MontosAnuales = {
@@ -21,6 +21,15 @@ function sumar<T>(items: T[], monto: (item: T) => number): number {
   return items.reduce((sum, item) => sum + monto(item), 0);
 }
 
+function estadoDeMoneda(
+  sunat: NonNullable<MesSunat["sunat"]>,
+  pagadoCents: number,
+  estimadoCents: number,
+): EstadoMes1683 {
+  if (pagadoCents > 0) return "pagado";
+  return estimadoCents > 0 ? sunat.sinPago : sunat.estado;
+}
+
 function fila({ month, rentas, sunat }: MesSunat, currency: Currency): FilaAnual {
   const renta = rentas.find((item) => item.currency === currency);
   const baseCents = renta?.baseCents ?? 0;
@@ -33,7 +42,7 @@ function fila({ month, rentas, sunat }: MesSunat, currency: Currency): FilaAnual
     baseCents,
     estimadoCents,
     sunat: { pagadoCents, diferenciaCents: pagadoCents - estimadoCents },
-    estado: sunat.estado,
+    estado: estadoDeMoneda(sunat, pagadoCents, estimadoCents),
   };
 }
 
@@ -55,11 +64,17 @@ function tieneDatos({ rentas, sunat }: MesSunat, currency: Currency): boolean {
   return [...rentas, ...(sunat?.pagos ?? [])].some((item) => item.currency === currency);
 }
 
+function apareceEnElAnio(meses: MesSunat[], currency: Currency): boolean {
+  return currency === "PEN" || meses.some((mes) => tieneDatos(mes, currency));
+}
+
+function resumenDeMoneda(meses: MesSunat[], currency: Currency): ResumenMoneda {
+  const filas = meses.map((mes) => fila(mes, currency));
+  return { currency, filas, total: totalizar(filas) };
+}
+
 export function armarResumenSunat(meses: MesSunat[]): ResumenMoneda[] {
-  return CURRENCIES.filter(
-    (currency) => currency === "PEN" || meses.some((mes) => tieneDatos(mes, currency)),
-  ).map((currency) => {
-    const filas = meses.map((mes) => fila(mes, currency));
-    return { currency, filas, total: totalizar(filas) };
-  });
+  return CURRENCIES.filter((currency) => apareceEnElAnio(meses, currency)).map((currency) =>
+    resumenDeMoneda(meses, currency),
+  );
 }

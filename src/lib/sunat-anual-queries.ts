@@ -1,16 +1,18 @@
 import type { PropertyScope } from "./queries";
 import { armarResumenSunat, type MesSunat, type ResumenMoneda } from "./sunat-anual";
-import { estadoMes1683, getPagos1683 } from "./sunat-pago";
+import { estadoMes1683, estadoSinPago, getPagos1683 } from "./sunat-pago";
+import { fechaVencimiento1683 } from "./sunat-vencimiento";
 import { rentaRecibidaPorMes } from "./tax";
 
 const MESES = Array.from({ length: 12 }, (_, index) => index + 1);
 
 async function sunatDelMes(year: number, month: number, ahora: Date): Promise<MesSunat["sunat"]> {
-  const [estado, pagos] = await Promise.all([
+  const [estado, dueDate, pagos] = await Promise.all([
     estadoMes1683(year, month, ahora),
+    fechaVencimiento1683(year, month),
     getPagos1683(year, month),
   ]);
-  return { estado, pagos };
+  return { estado, sinPago: estadoSinPago(dueDate, ahora), pagos };
 }
 
 export async function getResumenSunatAnual(

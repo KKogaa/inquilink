@@ -105,6 +105,12 @@ describe("getResumenSunatAnual", () => {
     expect(pen.filas[11].estado).toBe("sin fecha");
   });
 
+  it("no marca como pagada la moneda con estimado y sin pago propio", async () => {
+    const [, usd] = await getResumenSunatAnual(2026, {}, HOY);
+
+    expect(usd.filas[8]).toMatchObject({ estimadoCents: 2_500, estado: "sin fecha" });
+  });
+
   it("totaliza el año por moneda sin sumar PEN con USD", async () => {
     const [pen, usd] = await getResumenSunatAnual(2026, {}, HOY);
 
