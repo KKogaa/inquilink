@@ -21,8 +21,6 @@ export default async function ResumenPage() {
           <input
             type="number"
             name="anio"
-            min={2000}
-            max={2100}
             required
             defaultValue={new Date().getFullYear()}
             className="w-28 rounded-md border border-black/15 bg-transparent px-3 py-1.5 dark:border-white/20"

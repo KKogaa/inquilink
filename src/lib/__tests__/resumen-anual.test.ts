@@ -54,9 +54,10 @@ describe("año", () => {
     expect(rangoDelAnio(2026)).toEqual({ gte: new Date("2026-01-01"), lt: new Date("2027-01-01") });
   });
 
-  it("rechaza años ausentes o absurdos", () => {
+  it("solo acepta un año de cuatro cifras", () => {
     expect(anioSchema.safeParse(null).success).toBe(false);
     expect(anioSchema.safeParse("abc").success).toBe(false);
+    expect(anioSchema.safeParse("26").success).toBe(false);
     expect(anioSchema.parse("2026")).toBe(2026);
   });
 });

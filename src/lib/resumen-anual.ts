@@ -2,7 +2,7 @@ import { z } from "zod";
 import { CHARGE_TYPE_LABEL, PAYMENT_METHOD_LABEL, chargeTypeSchema, currencySchema, paymentMethodSchema } from "./domain";
 import { periodKey } from "./period";
 
-export const anioSchema = z.coerce.number().int().min(2000).max(2100);
+export const anioSchema = z.string().regex(/^[1-9]\d{3}$/).transform(Number);
 
 export type PagoAnual = {
   paidAt: Date;
