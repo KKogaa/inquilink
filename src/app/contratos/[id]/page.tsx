@@ -5,6 +5,7 @@ import { requireOwner, UnauthorizedError } from "@/lib/auth";
 import { getLeaseDetail } from "@/lib/contratos";
 import {
   CHARGE_TYPE_LABEL,
+  chargePaidCents,
   DEPOSIT_MOVEMENT_TYPE_LABEL,
   depositHeldCents,
   LEASE_STATUS_LABEL,
@@ -117,7 +118,7 @@ function money(cents: number, currency: string): string {
 type Charge = NonNullable<Awaited<ReturnType<typeof getLeaseDetail>>>["charges"][number];
 
 function ChargeItem({ charge }: { charge: Charge }) {
-  const paidCents = charge.payments.reduce((sum, payment) => sum + payment.amountCents, 0);
+  const paidCents = chargePaidCents(charge);
   const period = formatPeriod({ year: charge.periodYear, month: charge.periodMonth });
   return (
     <Item

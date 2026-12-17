@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  chargePaidCents,
   CHARGE_STATUS_LABEL,
   CHARGE_TYPE_LABEL,
   chargeStatus,
@@ -16,7 +17,7 @@ import {
   type LeaseStatus,
   type PaymentMethod,
 } from "@/lib/domain";
-import { chargePaidCents, getTenantHistory, totalsByCurrency } from "@/lib/inquilino-historial";
+import { getTenantHistory, totalsByCurrency } from "@/lib/inquilino-historial";
 import { formatMoney } from "@/lib/money";
 import { formatDate, formatPeriod } from "@/lib/period";
 import { currentRentCents } from "@/lib/renta-cambio";

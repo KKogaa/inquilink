@@ -69,10 +69,20 @@ export async function registerPayment(formData: FormData): Promise<ActionResult>
     },
   });
 
+  const expected =
+    charge ??
+    (await db.lease.findUniqueOrThrow({ where: { id: leaseId }, select: { currency: true } }));
+  if (expected.currency !== currency) {
+    const origen = charge ? "El cargo de ese mes" : "El contrato";
+    return { ok: false, error: `${origen} esta en ${expected.currency}: registra el pago en esa moneda` };
+  }
+
   await db.payment.create({
     data: {
       leaseId,
       chargeId: charge?.id ?? null,
+      periodYear: period.year,
+      periodMonth: period.month,
       paidAt: new Date(paidAt),
       amountCents,
       currency,

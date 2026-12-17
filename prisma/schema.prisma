@@ -154,6 +154,8 @@ model Payment {
   id          String   @id @default(cuid())
   leaseId     String
   chargeId    String?
+  periodYear  Int?
+  periodMonth Int?
   paidAt      DateTime
   amountCents Int
   currency    String   @default("PEN")
