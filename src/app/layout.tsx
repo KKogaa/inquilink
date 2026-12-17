@@ -41,6 +41,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <div className="ml-auto flex items-center gap-3">
                 <Link href="/sunat" className="text-sm">SUNAT</Link>
                 <Show when="signed-in">
+                  <Link href="/edificios" className="text-sm">
+                    Edificios
+                  </Link>
                   <UserButton />
                 </Show>
                 <Show when="signed-out">

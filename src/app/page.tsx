@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { SignOutButton } from "@clerk/nextjs";
 import { generateChargesForPeriod } from "./actions";
 import { PaymentForm } from "@/components/payment-form";
+import { NoAccess } from "@/components/no-access";
 import { requireOwner, UnauthorizedError } from "@/lib/auth";
 import { DepositMovementForm, MoveOutForm } from "@/components/deposit-forms";
 import { DepositBadge, StatusBadge } from "@/components/status-badge";
@@ -95,7 +95,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
         </form>
       </section>
 
-      {properties.length > 1 && (
+      {properties.length > 0 && (
         <nav className="flex flex-wrap gap-2">
           <PropertyTab href={{ pathname: "/", query: { periodo: key } }} active={!selectedId}>
             Todos los edificios
@@ -451,22 +451,6 @@ function PropertyTab({
     >
       {children}
     </Link>
-  );
-}
-
-function NoAccess() {
-  return (
-    <div className="mx-auto max-w-md rounded-lg border border-black/10 px-5 py-6 text-center dark:border-white/15">
-      <h1 className="text-lg font-medium">Esta cuenta no tiene acceso</h1>
-      <p className="mt-2 text-sm text-black/60 dark:text-white/60">
-        Pide que agreguen tu correo a INQUILINK_ALLOWED_EMAILS, o entra con otra cuenta.
-      </p>
-      <SignOutButton>
-        <button className="mt-4 rounded-md border border-black/15 px-3 py-2 text-sm dark:border-white/20">
-          Cerrar sesion
-        </button>
-      </SignOutButton>
-    </div>
   );
 }
 
