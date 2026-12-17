@@ -67,6 +67,10 @@ const BUILDINGS: {
   },
 ];
 
+function createUnitWithoutLease(propertyId: string) {
+  return db.unit.create({ data: { propertyId, label: "404", floor: 4, bedrooms: 2, area: 60 } });
+}
+
 /**
  * Un contrato que ya termino, con la garantia todavia en custodia: es el caso que
  * el tablero tiene que recordar, porque el inquilino se fue en fecha y hay que
@@ -74,7 +78,7 @@ const BUILDINGS: {
  */
 async function seedPastLease() {
   const property = await db.property.findFirstOrThrow({ orderBy: { name: "asc" } });
-  const unit = await db.unit.findFirstOrThrow({ where: { propertyId: property.id } });
+  const unit = await createUnitWithoutLease(property.id);
   const tenant = await db.tenant.create({
     data: {
       propertyId: property.id,

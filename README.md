@@ -90,6 +90,8 @@ Decisiones:
 - **Cada inquilino pertenece a un edificio** (`Tenant.propertyId`). Los edificios no comparten
   padron: si la misma persona alquila en dos edificios, son dos fichas, una por edificio. Por eso
   el documento es unico por edificio (`@@unique([propertyId, docType, docNumber])`) y no global.
+- **Una unidad no puede tener dos contratos activos con fechas que se cruzan.** `createLease()`
+  lo rechaza, y `startLease()` corre en una transaccion: si falla un paso, no se guarda nada.
 - **Un contrato no puede cruzar edificios.** La base no puede expresar esa regla, asi que la
   impone `createLease()` en `src/lib/queries.ts`; toda alta de contrato debe pasar por ahi.
 - **Las consultas del tablero aceptan un filtro de edificio** (`PropertyScope`). Sin filtro se ve
@@ -159,11 +161,13 @@ prisma/seed.ts           datos de ejemplo
 src/proxy.ts             clerkMiddleware: exige sesion en toda ruta privada
 src/app/page.tsx         tablero de cobranza del mes
 src/app/actions.ts       Server Actions (pagos, cargos, garantia, salida del inquilino)
+src/app/contratos        alta de contrato (/contratos/nuevo) y detalle de solo lectura (/contratos/[id])
 src/app/sign-in          pantalla de acceso de Clerk
 src/lib/auth.ts          requireOwner(): sesion + lista blanca de correos
 src/lib/db.ts            Prisma Client (singleton para dev)
 src/lib/domain.ts        tipos, opciones validas, estado de cobranza y reglas de la garantia
 src/lib/money.ts         centimos y formato es-PE
+src/lib/contratos.ts     validacion del alta de contrato y consultas de sus paginas
 src/lib/period.ts        periodos mensuales y vencimientos
 src/lib/queries.ts       consultas del tablero (con filtro de edificio), cargos, garantias y alta de contratos
 ```
@@ -183,6 +187,7 @@ src/lib/queries.ts       consultas del tablero (con filtro de edificio), cargos,
 
 ## Pendiente
 
-- ABM de edificios, unidades y contratos desde la web (hoy solo entran por el seed).
+- ABM de edificios y unidades desde la web (hoy solo entran por el seed), y edicion de
+  contratos.
 - Recibos en PDF y recordatorios de vencimiento.
 - Historial por inquilino y reporte anual.
