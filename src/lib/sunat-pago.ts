@@ -79,9 +79,13 @@ export function getPagos1683(year: number, month: number) {
   });
 }
 
+export function hoyEnLima(ahora: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(ahora);
+}
+
 export function estadoSinPago(dueDate: Date | null, ahora: Date): EstadoMes1683 {
   if (!dueDate) return "sin fecha";
-  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(ahora);
+  const hoy = hoyEnLima(ahora);
   return hoy > dueDate.toISOString().slice(0, 10) ? "vencido" : "pendiente";
 }
 
