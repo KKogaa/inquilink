@@ -92,6 +92,31 @@ function porEdificio(cobros: Cobro[]): RentaEdificio[] {
     .sort((a, b) => a.propertyName.localeCompare(b.propertyName, "es"));
 }
 
+async function pagosDelMes(ctx: ContextoGrupo, year: number, month: number, scope: PropertyScope) {
+  const period: Period = { year, month };
+  const next = addMonths(period, 1);
+  return db.payment.findMany({
+    where: {
+      // Las fechas de pago se guardan a medianoche UTC.
+      paidAt: {
+        gte: new Date(Date.UTC(period.year, period.month - 1, 1)),
+        lt: new Date(Date.UTC(next.year, next.month - 1, 1)),
+      },
+      ...wherePago(ctx, scope),
+    },
+    include: {
+      charge: true,
+      lease: { include: { tenant: true, unit: { include: { property: true } } } },
+    },
+  });
+}
+
+type PagoDelMes = Awaited<ReturnType<typeof pagosDelMes>>[number];
+
+function esAlquiler(pago: PagoDelMes): boolean {
+  return pago.charge === null || pago.charge.type === "RENT";
+}
+
 /**
  * Renta cobrada en el mes (base caja, por `paidAt`), separada por moneda. PEN siempre viene,
  * aunque sea en cero; USD solo si hubo cobros. La garantia no aparece porque no es un Payment.
@@ -104,22 +129,10 @@ export async function rentaRecibidaPorMes(
   month: number,
   scope: PropertyScope = {},
 ): Promise<RentaMoneda[]> {
-  const period: Period = { year, month };
-  const next = addMonths(period, 1);
-  const pagos = await db.payment.findMany({
-    where: {
-      // Las fechas de pago se guardan a medianoche UTC.
-      paidAt: {
-        gte: new Date(Date.UTC(period.year, period.month - 1, 1)),
-        lt: new Date(Date.UTC(next.year, next.month - 1, 1)),
-      },
-      ...wherePago(ctx, scope),
-    },
-    include: { charge: true, lease: { include: { unit: { include: { property: true } } } } },
-  });
+  const pagos = await pagosDelMes(ctx, year, month, scope);
 
   const cobros = pagos.map((pago): Cobro => {
-    const esAlquiler = pago.charge === null || pago.charge.type === "RENT";
+    const alquiler = esAlquiler(pago);
     const { unit } = pago.lease;
     return {
       currency: pago.currency as Currency,
@@ -127,8 +140,8 @@ export async function rentaRecibidaPorMes(
       propertyName: unit.property.name,
       unitId: unit.id,
       unitLabel: unit.label,
-      baseCents: esAlquiler ? pago.amountCents : 0,
-      otrosCobrosCents: esAlquiler ? 0 : pago.amountCents,
+      baseCents: alquiler ? pago.amountCents : 0,
+      otrosCobrosCents: alquiler ? 0 : pago.amountCents,
     };
   });
 
@@ -145,4 +158,57 @@ export async function rentaRecibidaPorMes(
       };
     },
   );
+}
+
+export type RentaContrato = {
+  leaseId: string;
+  tenantName: string;
+  docType: string;
+  docNumber: string | null;
+  propertyName: string;
+  unitLabel: string;
+  baseCents: number;
+  estimadoCents: number;
+};
+
+export type RentaContratosMoneda = { currency: Currency; contratos: RentaContrato[] };
+
+/**
+ * Datos para llenar cada 1683: una fila por contrato que cobro alquiler en el mes, separadas por
+ * moneda (nunca se suman entre monedas). El estimado de cada fila sigue la regla del total:
+ * al sol entero en PEN, al centimo en USD. Un contrato sin alquiler cobrado no aparece.
+ */
+export async function rentaPorContratoMes(
+  ctx: ContextoGrupo,
+  year: number,
+  month: number,
+  scope: PropertyScope = {},
+): Promise<RentaContratosMoneda[]> {
+  const pagos = (await pagosDelMes(ctx, year, month, scope)).filter(esAlquiler);
+  const porMoneda = Map.groupBy(pagos, (pago) => pago.currency as Currency);
+
+  return CURRENCIES.filter((currency) => porMoneda.has(currency)).map((currency) => {
+    const contratos = [...Map.groupBy(porMoneda.get(currency) ?? [], (pago) => pago.leaseId).values()]
+      .map((grupo): RentaContrato => {
+        const { tenant, unit } = grupo[0].lease;
+        const baseCents = grupo.reduce((sum, pago) => sum + pago.amountCents, 0);
+        return {
+          leaseId: grupo[0].leaseId,
+          tenantName: tenant.fullName,
+          docType: tenant.docType,
+          docNumber: tenant.docNumber,
+          propertyName: unit.property.name,
+          unitLabel: unit.label,
+          baseCents,
+          estimadoCents: estimadoTotalCents(baseCents, currency),
+        };
+      })
+      .filter((contrato) => contrato.baseCents > 0)
+      .sort(
+        (a, b) =>
+          a.propertyName.localeCompare(b.propertyName, "es") ||
+          a.unitLabel.localeCompare(b.unitLabel, "es", { numeric: true }),
+      );
+    return { currency, contratos };
+  }).filter(({ contratos }) => contratos.length > 0);
 }

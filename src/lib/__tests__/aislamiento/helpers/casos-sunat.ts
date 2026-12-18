@@ -145,6 +145,14 @@ export const CASOS_SUNAT: Record<string, Caso> = {
     exito: (r) => (r as { currency: string; baseCents: number }[]).find((moneda) => moneda.currency === "PEN")?.baseCents === 150000,
     igualAlDesconocido: true,
   },
+  "tax.ts#rentaPorContratoMes": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/tax")).rentaPorContratoMes(ctx, 2026, 1, { propertyId: ids.edificio });
+    },
+    rechazo: (r) => (r as unknown[]).length === 0,
+    exito: (r) => (r as { currency: string; contratos: { baseCents: number }[] }[]).find((m) => m.currency === "PEN")?.contratos[0]?.baseCents === 150000,
+    igualAlDesconocido: true,
+  },
   "resumen-anual-queries.ts#getPagosDelAnio": {
     async ejecutar(ctx) {
       return (await import("@/lib/resumen-anual-queries")).getPagosDelAnio(ctx, 2026);
