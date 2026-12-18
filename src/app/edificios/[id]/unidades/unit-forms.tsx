@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import {
   bulkUnits,
   createUnit,
@@ -85,11 +85,17 @@ export function BulkUnitsForm({ propertyId }: { propertyId: string }) {
     bulkUnits,
     null,
   );
-  const preview = state?.preview;
+  const [editedAt, setEditedAt] = useState<BulkUnitsState | null>(null);
+  const preview = editedAt === state ? undefined : state?.preview;
   const toCreate = preview?.filter((row) => !row.exists).length ?? 0;
 
   return (
-    <form action={formAction} noValidate className="grid gap-3 sm:grid-cols-3">
+    <form
+      action={formAction}
+      onChange={() => setEditedAt(state)}
+      noValidate
+      className="grid gap-3 sm:grid-cols-3"
+    >
       <input type="hidden" name="propertyId" value={propertyId} />
 
       {BULK_INPUTS.map(({ name, label }) => (
