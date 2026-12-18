@@ -23,7 +23,7 @@ export default async function SunatAnualPage({ searchParams }: PageProps<"/sunat
 
   const properties = await getProperties(ctx);
   const selectedId = properties.find((property) => property.id === edificio)?.id;
-  const monedas = await getResumenSunatAnual(year, { propertyId: selectedId });
+  const monedas = await getResumenSunatAnual(ctx, year, { propertyId: selectedId });
 
   const filtros = [{ id: undefined, name: "Todos los edificios" }, ...properties];
 

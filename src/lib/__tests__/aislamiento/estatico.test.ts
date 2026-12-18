@@ -71,7 +71,7 @@ describe("aislamiento por grupo: reglas estaticas", () => {
   });
 
   it("las listas 85 y 86 no se solapan", () => {
-    expect(pendientes85.filter((k) => pendientes86.includes(k))).toEqual([]);
+    expect(pendientes85.filter((k) => (pendientes86 as string[]).includes(k))).toEqual([]);
   });
 
   const SIN_SESION = [/\/sign-(in|up)\//, /\.well-known/, /^src\/app\/mcp\//];

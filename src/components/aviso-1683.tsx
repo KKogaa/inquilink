@@ -1,12 +1,13 @@
 import Link from "next/link";
+import type { ContextoGrupo } from "@/lib/grupo";
 import { formatDate, formatPeriod, periodKey } from "@/lib/period";
 import { getAviso1683 } from "@/lib/sunat-aviso";
 
 const AMBAR = "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300";
 const ROJO = "border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300";
 
-export async function Aviso1683() {
-  const aviso = await getAviso1683();
+export async function Aviso1683({ ctx }: { ctx: ContextoGrupo }) {
+  const aviso = await getAviso1683(ctx);
   if (!aviso) return null;
 
   const periodo = formatPeriod(aviso.period);

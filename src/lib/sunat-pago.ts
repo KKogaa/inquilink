@@ -3,6 +3,7 @@ import { db } from "./db";
 import { CURRENCIES, currencySchema, type Currency } from "./domain";
 import { tryParseAmountToCents } from "./money";
 import { addMonths, parsePeriodKey, type Period } from "./period";
+import { filtroGrupo, whereEdificio, type ContextoGrupo } from "./grupo";
 import { fechaVencimiento1683 } from "./sunat-vencimiento";
 
 export type EstadoMes1683 = "pagado" | "pendiente" | "vencido" | "sin fecha";
@@ -34,6 +35,11 @@ export const pagoSunatSchema = z.object({
   amountCents: montoSchema,
   paidAt: z.iso.date("Fecha de pago invalida").transform((value) => new Date(value)),
   numeroOrden: z.string().trim().min(1, "Ingresa el numero de orden de tu constancia"),
+  propertyId: z
+    .string()
+    .trim()
+    .transform((value) => value || undefined)
+    .optional(),
 });
 
 export type PagoSunatInput = z.infer<typeof pagoSunatSchema>;
@@ -42,17 +48,37 @@ function columnas({ periodo, ...datos }: PagoSunatInput) {
   return { ...datos, periodYear: periodo.year, periodMonth: periodo.month };
 }
 
-export async function registrarPago1683(input: PagoSunatInput): Promise<void> {
-  await db.sunatPago.create({ data: columnas(input) });
+async function edificioEsDelGrupo(ctx: ContextoGrupo, propertyId: string | undefined): Promise<boolean> {
+  if (!propertyId) return true;
+  const edificio = await db.property.findFirst({
+    where: whereEdificio(ctx, { propertyId }),
+    select: { id: true },
+  });
+  return edificio !== null;
 }
 
-export async function actualizarPago1683(id: string, input: PagoSunatInput): Promise<boolean> {
-  const { count } = await db.sunatPago.updateMany({ where: { id }, data: columnas(input) });
+export async function registrarPago1683(ctx: ContextoGrupo, input: PagoSunatInput): Promise<boolean> {
+  if (!(await edificioEsDelGrupo(ctx, input.propertyId))) return false;
+  await db.sunatPago.create({ data: { ...columnas(input), grupoId: ctx.grupoId } });
+  return true;
+}
+
+export async function actualizarPago1683(
+  ctx: ContextoGrupo,
+  id: string,
+  input: PagoSunatInput,
+): Promise<boolean> {
+  if (!(await edificioEsDelGrupo(ctx, input.propertyId))) return false;
+  const { count } = await db.sunatPago.updateMany({
+    where: { id, ...filtroGrupo(ctx) },
+    data: columnas(input),
+  });
   return count > 0;
 }
 
-export async function eliminarPago1683(id: string): Promise<void> {
-  await db.sunatPago.deleteMany({ where: { id } });
+export async function eliminarPago1683(ctx: ContextoGrupo, id: string): Promise<boolean> {
+  const { count } = await db.sunatPago.deleteMany({ where: { id, ...filtroGrupo(ctx) } });
+  return count > 0;
 }
 
 function sumarCents(pagos: { amountCents: number }[]): number {
@@ -72,9 +98,9 @@ export function compararConEstimado(
   });
 }
 
-export function getPagos1683(year: number, month: number) {
+export function getPagos1683(ctx: ContextoGrupo, year: number, month: number) {
   return db.sunatPago.findMany({
-    where: { periodYear: year, periodMonth: month },
+    where: { periodYear: year, periodMonth: month, ...filtroGrupo(ctx) },
     orderBy: [{ paidAt: "asc" }, { createdAt: "asc" }],
   });
 }
@@ -118,11 +144,14 @@ export function estadoSinPago(dueDate: Date | null, ahora: Date): EstadoMes1683 
 }
 
 export async function estadoMes1683(
+  ctx: ContextoGrupo,
   year: number,
   month: number,
   ahora: Date = new Date(),
 ): Promise<EstadoMes1683> {
-  const pagos = await db.sunatPago.count({ where: { periodYear: year, periodMonth: month } });
+  const pagos = await db.sunatPago.count({
+    where: { periodYear: year, periodMonth: month, ...filtroGrupo(ctx) },
+  });
   if (pagos > 0) return "pagado";
-  return estadoSinPago(await fechaVencimiento1683(year, month), ahora);
+  return estadoSinPago(await fechaVencimiento1683(ctx, year, month), ahora);
 }

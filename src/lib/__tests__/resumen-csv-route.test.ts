@@ -8,12 +8,13 @@ const { requireGrupo, getPagosDelAnio, UnauthorizedError } = vi.hoisted(() => ({
 vi.mock("../auth", () => ({ requireGrupo, UnauthorizedError }));
 vi.mock("../resumen-anual-queries", () => ({ getPagosDelAnio }));
 
+const ctx = { userId: "user_prueba", grupoId: "g_prueba" };
 const { GET } = await import("../../app/resumen/csv/route");
 const pedir = (query: string) => GET(new Request(`http://localhost/resumen/csv${query}`));
 
 describe("GET /resumen/csv", () => {
   beforeEach(() => {
-    requireGrupo.mockReset();
+    requireGrupo.mockReset().mockResolvedValue(ctx);
     getPagosDelAnio.mockReset().mockResolvedValue([]);
   });
 
@@ -32,7 +33,7 @@ describe("GET /resumen/csv", () => {
   it("descarga el CSV del año pedido", async () => {
     const respuesta = await pedir("?anio=2026");
     expect(respuesta.headers.get("content-disposition")).toContain("inquilink-pagos-2026.csv");
-    expect(getPagosDelAnio).toHaveBeenCalledWith(2026);
+    expect(getPagosDelAnio).toHaveBeenCalledWith(ctx, 2026);
   });
 
   it("responde 400 sin año", async () => {

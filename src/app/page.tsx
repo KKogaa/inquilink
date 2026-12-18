@@ -83,7 +83,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
 
   return (
     <div className="flex flex-col gap-10">
-      <Aviso1683 />
+      <Aviso1683 ctx={ctx} />
       <section className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">

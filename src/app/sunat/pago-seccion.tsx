@@ -1,4 +1,5 @@
 import type { Currency } from "@/lib/domain";
+import type { ContextoGrupo } from "@/lib/grupo";
 import { centsToAmount, formatMoney, formatMoneyCorto } from "@/lib/money";
 import { formatDate, monthName, periodKey, type Period } from "@/lib/period";
 import {
@@ -26,13 +27,13 @@ function textoVencimiento(vencimiento: Date | null, ahora: Date): string {
     : `vencio el ${fecha} (hace ${-dias} ${unidad})`;
 }
 
-export async function TarjetaMensual({ period }: { period: Period }) {
+export async function TarjetaMensual({ ctx, period }: { ctx: ContextoGrupo; period: Period }) {
   const { year, month } = period;
   const ahora = new Date();
   const [pagos, vencimiento, monedas] = await Promise.all([
-    getPagos1683(year, month),
-    fechaVencimiento1683(year, month),
-    rentaRecibidaPorMes(year, month),
+    getPagos1683(ctx, year, month),
+    fechaVencimiento1683(ctx, year, month),
+    rentaRecibidaPorMes(ctx, year, month),
   ]);
   const mes = monthName(period);
   const periodo = periodKey(period);
@@ -99,13 +100,13 @@ export async function TarjetaMensual({ period }: { period: Period }) {
   );
 }
 
-export async function PagoSeccion({ period }: { period: Period }) {
+export async function PagoSeccion({ ctx, period }: { ctx: ContextoGrupo; period: Period }) {
   const { year, month } = period;
   const [estado, pagos, vencimiento, rentaTodosLosEdificios] = await Promise.all([
-    estadoMes1683(year, month),
-    getPagos1683(year, month),
-    fechaVencimiento1683(year, month),
-    rentaRecibidaPorMes(year, month),
+    estadoMes1683(ctx, year, month),
+    getPagos1683(ctx, year, month),
+    fechaVencimiento1683(ctx, year, month),
+    rentaRecibidaPorMes(ctx, year, month),
   ]);
   const periodo = periodKey(period);
 

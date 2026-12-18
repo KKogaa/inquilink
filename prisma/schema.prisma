@@ -22,6 +22,9 @@ model Grupo {
   updatedAt  DateTime    @updatedAt
   membresias Membresia[]
   properties Property[]
+  ownerSettings     OwnerSettings?
+  sunatVencimientos SunatVencimiento[]
+  sunatPagos        SunatPago[]
 }
 
 /// Pertenencia de una cuenta de Clerk (userId) a un grupo, con su rol.
@@ -237,18 +240,26 @@ model DepositMovement {
 model OwnerSettings {
   id        String   @id @default("owner")
   ruc       String
+  // Nulo solo en la fila anterior a los grupos (id "owner"); las nuevas usan id = grupoId.
+  grupoId   String?  @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  grupo Grupo? @relation(fields: [grupoId], references: [id], onDelete: Cascade)
 }
 
 model SunatVencimiento {
+  id        String   @id @default(cuid())
   year      Int
   month     Int
   dueDate   DateTime
+  grupoId   String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@id([year, month])
+  grupo Grupo? @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+
+  @@unique([grupoId, year, month])
 }
 
 model SunatPago {
@@ -260,10 +271,13 @@ model SunatPago {
   paidAt      DateTime
   numeroOrden String
   propertyId  String?
+  grupoId     String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   property Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  grupo    Grupo?    @relation(fields: [grupoId], references: [id], onDelete: Restrict)
 
   @@index([periodYear, periodMonth])
+  @@index([grupoId])
 }

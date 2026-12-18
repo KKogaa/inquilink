@@ -11,12 +11,12 @@ export async function saveRuc(
   _estado: ResultadoConfiguracion | null,
   formData: FormData,
 ): Promise<ResultadoConfiguracion> {
-  await requireGrupo();
+  const ctx = await requireGrupo();
 
   const ruc = rucSchema.safeParse(formData.get("ruc"));
   if (!ruc.success) return { ok: false, error: ruc.error.issues[0].message };
 
-  await guardarRuc(ruc.data);
+  await guardarRuc(ctx, ruc.data);
   revalidatePath("/sunat/configuracion");
   return { ok: true };
 }
@@ -25,7 +25,7 @@ export async function saveVencimientos(
   _estado: ResultadoConfiguracion | null,
   formData: FormData,
 ): Promise<ResultadoConfiguracion> {
-  await requireGrupo();
+  const ctx = await requireGrupo();
 
   const anio = anioSchema.safeParse(formData.get("anio"));
   if (!anio.success) return { ok: false, error: "Anio invalido" };
@@ -37,6 +37,7 @@ export async function saveVencimientos(
   if (fechas.some(({ fecha }) => !fecha.success)) return { ok: false, error: "Fecha invalida" };
 
   await reemplazarVencimientos(
+    ctx,
     anio.data,
     fechas.map(({ month, fecha }) => ({ month, dueDate: fecha.data ?? null })),
   );

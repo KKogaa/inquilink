@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "../db";
+import type { ContextoGrupo } from "../grupo";
 import { startLease } from "../queries";
 import { armarResumenSunat, type MesSunat } from "../sunat-anual";
 import { getResumenSunatAnual } from "../sunat-anual-queries";
@@ -20,10 +21,13 @@ vi.mock("../db", async () => {
   return { db: new PrismaClient({ adapter: new PrismaLibSql({ url }) }) };
 });
 
+let ctx: ContextoGrupo;
 let norte: { id: string };
 
 async function crearContrato(nombre: string, currency: "PEN" | "USD", rentCents: number) {
-  const edificio = await db.property.create({ data: { name: nombre, address: "Av. Prueba 1" } });
+  const edificio = await db.property.create({
+    data: { name: nombre, address: "Av. Prueba 1", grupoId: ctx.grupoId },
+  });
   const unit = await db.unit.create({ data: { propertyId: edificio.id, label: "101" } });
   const tenant = await db.tenant.create({
     data: { propertyId: edificio.id, fullName: `Inquilino ${nombre}` },
@@ -54,6 +58,8 @@ beforeAll(async () => {
     }
   }
   sql.close();
+  const grupo = await db.grupo.create({ data: { nombre: "Grupo de prueba" } });
+  ctx = { userId: "user_prueba", email: null, grupoId: grupo.id, rol: "OWNER", legado: false };
 
   norte = (await crearContrato("Norte", "PEN", 123_450)).edificio;
   await crearContrato("Sur", "USD", 50_000);
@@ -65,10 +71,11 @@ beforeAll(async () => {
       amountCents: 5_000,
       paidAt: new Date("2026-10-10"),
       numeroOrden: "000001",
+      grupoId: ctx.grupoId,
     },
   });
   await db.sunatVencimiento.create({
-    data: { year: 2026, month: 10, dueDate: new Date("2026-11-12") },
+    data: { year: 2026, month: 10, dueDate: new Date("2026-11-12"), grupoId: ctx.grupoId },
   });
 });
 
@@ -119,7 +126,7 @@ describe("armarResumenSunat: estado por moneda", () => {
 
 describe("getResumenSunatAnual", () => {
   it("da 12 filas por moneda, con ceros en los meses sin datos", async () => {
-    const [pen, usd] = await getResumenSunatAnual(2026, {}, HOY);
+    const [pen, usd] = await getResumenSunatAnual(ctx, 2026, {}, HOY);
 
     expect([pen.currency, usd.currency]).toEqual(["PEN", "USD"]);
     expect(pen.filas.map((fila) => fila.month)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
@@ -131,7 +138,7 @@ describe("getResumenSunatAnual", () => {
   });
 
   it("compara lo pagado con el estimado y muestra el estado del mes", async () => {
-    const [pen] = await getResumenSunatAnual(2026, {}, HOY);
+    const [pen] = await getResumenSunatAnual(ctx, 2026, {}, HOY);
 
     expect(pen.filas[8]).toEqual({
       month: 9,
@@ -145,13 +152,13 @@ describe("getResumenSunatAnual", () => {
   });
 
   it("no marca como pagada la moneda con estimado y sin pago propio", async () => {
-    const [, usd] = await getResumenSunatAnual(2026, {}, HOY);
+    const [, usd] = await getResumenSunatAnual(ctx, 2026, {}, HOY);
 
     expect(usd.filas[8]).toMatchObject({ estimadoCents: 2_500, estado: "sin fecha" });
   });
 
   it("totaliza el año por moneda sin sumar PEN con USD", async () => {
-    const [pen, usd] = await getResumenSunatAnual(2026, {}, HOY);
+    const [pen, usd] = await getResumenSunatAnual(ctx, 2026, {}, HOY);
 
     expect(pen.total).toEqual({
       baseCents: 123_450,
@@ -166,7 +173,7 @@ describe("getResumenSunatAnual", () => {
   });
 
   it("filtrado por edificio deja solo sus cobros y omite el pago del 1683", async () => {
-    const monedas = await getResumenSunatAnual(2026, { propertyId: norte.id }, HOY);
+    const monedas = await getResumenSunatAnual(ctx, 2026, { propertyId: norte.id }, HOY);
 
     expect(monedas.map((moneda) => moneda.currency)).toEqual(["PEN"]);
     expect(monedas[0].total).toEqual({ baseCents: 123_450, estimadoCents: 6_200, sunat: null });
@@ -174,7 +181,7 @@ describe("getResumenSunatAnual", () => {
   });
 
   it("un año sin datos deja solo la tabla en soles en cero", async () => {
-    const monedas = await getResumenSunatAnual(2024, {}, HOY);
+    const monedas = await getResumenSunatAnual(ctx, 2024, {}, HOY);
 
     expect(monedas.map((moneda) => moneda.currency)).toEqual(["PEN"]);
     expect(monedas[0].total.baseCents).toBe(0);

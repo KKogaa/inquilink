@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "../db";
+import type { ContextoGrupo } from "../grupo";
 import { startLease } from "../queries";
 import { rentaRecibidaPorMes } from "../tax";
 
@@ -20,11 +21,14 @@ vi.mock("../db", async () => {
   return { db: new PrismaClient({ adapter: new PrismaLibSql({ url }) }) };
 });
 
+let ctx: ContextoGrupo;
 let norte: { id: string };
 let sur: { id: string };
 
 async function crearContrato(nombre: string, currency: "PEN" | "USD", rentCents: number) {
-  const edificio = await db.property.create({ data: { name: nombre, address: "Av. Prueba 1" } });
+  const edificio = await db.property.create({
+    data: { name: nombre, address: "Av. Prueba 1", grupoId: ctx.grupoId },
+  });
   const unit = await db.unit.create({ data: { propertyId: edificio.id, label: "101" } });
   const tenant = await db.tenant.create({
     data: { propertyId: edificio.id, fullName: `Inquilino ${nombre}` },
@@ -61,6 +65,8 @@ beforeAll(async () => {
     }
   }
   sql.close();
+  const grupo = await db.grupo.create({ data: { nombre: "Grupo de prueba" } });
+  ctx = { userId: "user_prueba", email: null, grupoId: grupo.id, rol: "OWNER", legado: false };
 
   const pen = await crearContrato("Norte", "PEN", 123_450);
   norte = pen.edificio;
@@ -88,7 +94,7 @@ afterAll(async () => {
 
 describe("rentaRecibidaPorMes", () => {
   it("incluye el mes adelantado y excluye la garantia, con USD aparte", async () => {
-    const [pen, usd] = await rentaRecibidaPorMes(2026, 9);
+    const [pen, usd] = await rentaRecibidaPorMes(ctx, 2026, 9);
 
     expect(pen).toMatchObject({ currency: "PEN", baseCents: 123_450, estimadoCents: 6_200 });
     expect(usd).toMatchObject({ currency: "USD", baseCents: 50_000, estimadoCents: 2_500 });
@@ -98,23 +104,23 @@ describe("rentaRecibidaPorMes", () => {
   });
 
   it("usa la fecha de pago y separa los cobros que no son alquiler", async () => {
-    const [octubre] = await rentaRecibidaPorMes(2026, 10);
-    const [noviembre] = await rentaRecibidaPorMes(2026, 11);
+    const [octubre] = await rentaRecibidaPorMes(ctx, 2026, 10);
+    const [noviembre] = await rentaRecibidaPorMes(ctx, 2026, 11);
 
     expect(octubre).toMatchObject({ baseCents: 0, otrosCobrosCents: 8_000, estimadoCents: 0 });
     expect(noviembre).toMatchObject({ baseCents: 100_000, estimadoCents: 5_000 });
   });
 
   it("filtra por edificio", async () => {
-    const monedas = await rentaRecibidaPorMes(2026, 9, { propertyId: sur.id });
-    const [soloNorte] = await rentaRecibidaPorMes(2026, 9, { propertyId: norte.id });
+    const monedas = await rentaRecibidaPorMes(ctx, 2026, 9, { propertyId: sur.id });
+    const [soloNorte] = await rentaRecibidaPorMes(ctx, 2026, 9, { propertyId: norte.id });
 
     expect(monedas.map((moneda) => moneda.baseCents)).toEqual([0, 50_000]);
     expect(soloNorte.porEdificio).toHaveLength(1);
   });
 
   it("un mes sin cobros da cero en soles", async () => {
-    expect(await rentaRecibidaPorMes(2025, 1)).toEqual([
+    expect(await rentaRecibidaPorMes(ctx, 2025, 1)).toEqual([
       { currency: "PEN", baseCents: 0, otrosCobrosCents: 0, estimadoCents: 0, porEdificio: [] },
     ]);
   });

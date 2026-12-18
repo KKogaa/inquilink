@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireGrupo, UnauthorizedError } from "@/lib/auth";
+import type { ContextoGrupo } from "@/lib/grupo";
 import { anioSchema, ultimoDigitoRuc, URL_CRONOGRAMA_SUNAT } from "@/lib/sunat-calendario";
 import { getRuc, getVencimientosDelAnio } from "@/lib/sunat-vencimiento";
 import { RucForm, VencimientosForm } from "./forms";
@@ -7,8 +8,9 @@ import { RucForm, VencimientosForm } from "./forms";
 export default async function ConfiguracionSunatPage({
   searchParams,
 }: PageProps<"/sunat/configuracion">) {
+  let ctx: ContextoGrupo;
   try {
-    await requireGrupo();
+    ctx = await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return <p className="text-sm">{error.message}</p>;
     throw error;
@@ -18,7 +20,7 @@ export default async function ConfiguracionSunatPage({
   const parsed = anioSchema.safeParse(anio);
   const year = parsed.success ? parsed.data : new Date().getFullYear();
 
-  const [ruc, vencimientos] = await Promise.all([getRuc(), getVencimientosDelAnio(year)]);
+  const [ruc, vencimientos] = await Promise.all([getRuc(ctx), getVencimientosDelAnio(ctx, year)]);
 
   return (
     <div className="flex flex-col gap-10">

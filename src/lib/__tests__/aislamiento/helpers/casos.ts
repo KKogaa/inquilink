@@ -1,4 +1,5 @@
 import type { ContextoGrupo } from "@/lib/grupo";
+import { CASOS_SUNAT } from "./casos-sunat";
 import type { Mundo } from "./dos-grupos";
 
 /** Ids que se le pasan a la funcion: los del otro grupo, o inventados para comparar la respuesta. */
@@ -138,6 +139,7 @@ export const CASOS_AISLAMIENTO: Record<string, Caso> = {
       return ids.includes(a.ids.edificio) && !ids.includes(b.ids.edificio);
     },
   },
+  ...CASOS_SUNAT,
   "arranque.ts#contarContratosActivos": {
     async ejecutar(ctx) {
       return (await import("@/lib/arranque")).contarContratosActivos(ctx);
