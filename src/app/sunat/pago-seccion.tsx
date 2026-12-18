@@ -1,6 +1,5 @@
 import type { Currency } from "@/lib/domain";
-import { centsToAmount, formatMoney } from "@/lib/money";
-import { formatMoneyCorto } from "@/lib/money";
+import { centsToAmount, formatMoney, formatMoneyCorto } from "@/lib/money";
 import { formatDate, monthName, periodKey, type Period } from "@/lib/period";
 import {
   compararConEstimado,
@@ -12,7 +11,7 @@ import {
   getPagos1683,
 } from "@/lib/sunat-pago";
 import { fechaVencimiento1683 } from "@/lib/sunat-vencimiento";
-import { rentaRecibidaPorMes } from "@/lib/tax";
+import { rentaRecibidaPorMes, TASA_RENTA_1683_PORCENTAJE } from "@/lib/tax";
 import { deletePago1683 } from "./pago-actions";
 import { PagoForm, YaPagueForm } from "./pago-form";
 
@@ -44,7 +43,7 @@ export async function TarjetaMensual({ period }: { period: Period }) {
       moneda,
       pagos: pagos.filter((pago) => pago.currency === moneda.currency),
     }))
-    .filter(({ moneda, pagos }) => moneda.baseCents > 0 || pagos.length > 0);
+    .filter(({ moneda, pagos }) => moneda.estimadoCents > 0 || pagos.length > 0);
 
   return (
     <section className="flex flex-col gap-4 rounded-xl border border-black/15 p-5 dark:border-white/20">
@@ -75,7 +74,7 @@ export async function TarjetaMensual({ period }: { period: Period }) {
               Formulario 1683 de {mes}: {textoVencimiento(vencimiento, ahora)}
             </p>
             <p className="text-sm text-black/60 dark:text-white/60">
-              Es el 5% del alquiler que cobraste en {mes} ({formatMoneyCorto(moneda.baseCents, currency)}
+              Es el {TASA_RENTA_1683_PORCENTAJE}% del alquiler que cobraste en {mes} ({formatMoneyCorto(moneda.baseCents, currency)}
               ). La garantia no cuenta.
             </p>
             {estado.tipo !== "pagado" && (
