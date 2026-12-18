@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { db } from "./db";
 import { whereContrato, whereEdificio, type ContextoGrupo, type PropertyScope } from "./grupo";
-import { currencySchema, paymentMethodSchema } from "./domain";
+import { currencySchema, paymentMethodSchema, type LeaseStatus } from "./domain";
 import { parseAmountToCents } from "./money";
 
 const amountSchema = z.string().transform((value, ctx) => {
@@ -70,8 +70,6 @@ export async function getLeaseFormOptions(ctx: ContextoGrupo) {
   });
 }
 
-export const ESTADOS_CONTRATO_MCP = ["ACTIVE", "ENDED", "PENDING"] as const;
-
 /** Una pagina de contratos (mas recientes primero) y el total del filtro, para la herramienta MCP. */
 export async function listarContratos(
   ctx: ContextoGrupo,
@@ -82,7 +80,7 @@ export async function listarContratos(
     desplazamiento,
   }: {
     scope?: PropertyScope;
-    estado?: (typeof ESTADOS_CONTRATO_MCP)[number];
+    estado?: LeaseStatus;
     limite: number;
     desplazamiento: number;
   },

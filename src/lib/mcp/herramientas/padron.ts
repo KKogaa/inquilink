@@ -1,12 +1,13 @@
 import { z } from "zod";
-import { ESTADOS_CONTRATO_MCP, getLeaseDetail, listarContratos } from "../../contratos";
-import { chargePaidCents, chargeStatus, depositHeldCents, depositSettlement } from "../../domain";
+import { getLeaseDetail, listarContratos } from "../../contratos";
+import { chargePaidCents, chargeStatus, depositHeldCents, depositSettlement, leaseStatusSchema } from "../../domain";
 import { getTenantHistory, totalsByCurrency } from "../../inquilino-historial";
 import { getTenantRosters } from "../../tenants";
 import { listUnitsWithOccupancy } from "../../unidades";
 import { currentRentCents } from "../../renta-cambio";
+import { MAX_CARGOS_DETALLE, MAX_PAGOS_DETALLE } from "../config";
 import { dia, dinero } from "../dinero";
-import { definirLectura } from "../herramienta";
+import { definirLectura, ErrorHerramienta } from "../herramienta";
 import { armarPagina, paginacionEntrada } from "../paginacion";
 
 const NOTA_DATOS =
@@ -14,10 +15,6 @@ const NOTA_DATOS =
   " Los montos salen en centimos (cents) con su texto formateado; PEN y USD nunca se suman.";
 
 const edificioId = z.string().min(1).optional().describe("Id del edificio (de listar_edificios); sin el, todos");
-
-/** Cargos y pagos mas recientes que se incluyen en el detalle; el resto va en los totales. */
-const MAX_CARGOS_DETALLE = 24;
-const MAX_PAGOS_DETALLE = 24;
 
 function totalesPorMoneda(contratos: Parameters<typeof totalsByCurrency>[0]) {
   return totalsByCurrency(contratos).map((t) => ({
@@ -113,7 +110,7 @@ export const verInquilino = definirLectura({
   entrada: z.object({ inquilinoId: z.string().min(1, "Indica el inquilino") }),
   async ejecutar({ inquilinoId }, ctx) {
     const historial = await getTenantHistory(ctx, inquilinoId);
-    if (!historial) return { error: "El inquilino no existe" };
+    if (!historial) throw new ErrorHerramienta("El inquilino no existe");
     const { tenant, otherRecords } = historial;
 
     return {
@@ -149,7 +146,7 @@ export const listarContratosHerramienta = definirLectura({
     NOTA_DATOS,
   entrada: z.object({
     edificioId,
-    estado: z.enum(ESTADOS_CONTRATO_MCP, { error: "Estado invalido: ACTIVE, ENDED o PENDING" }).optional(),
+    estado: leaseStatusSchema.optional(),
     ...paginacionEntrada,
   }),
   async ejecutar({ edificioId, estado, limite, desplazamiento }, ctx) {
@@ -191,7 +188,7 @@ export const verContrato = definirLectura({
   entrada: z.object({ contratoId: z.string().min(1, "Indica el contrato") }),
   async ejecutar({ contratoId }, ctx) {
     const contrato = await getLeaseDetail(ctx, contratoId);
-    if (!contrato) return { error: "El contrato no existe" };
+    if (!contrato) throw new ErrorHerramienta("El contrato no existe");
 
     const moneda = contrato.currency;
     const enCustodia = depositHeldCents(

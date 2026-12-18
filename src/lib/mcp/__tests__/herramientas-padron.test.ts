@@ -124,6 +124,7 @@ describe("listar_inquilinos y ver_inquilino", () => {
     const ajeno = await db.tenant.findFirstOrThrow({ where: { fullName: "Ajeno" } });
     const a = await correr(verInquilino, { inquilinoId: ajeno.id });
     const b = await correr(verInquilino, { inquilinoId: "no-existe" });
+    expect(a.respuesta.isError).toBe(true);
     expect(a.datos).toEqual(b.datos);
   });
 });
@@ -155,6 +156,7 @@ describe("listar_contratos y ver_contrato", () => {
     const ajeno = await db.lease.findFirstOrThrow({ where: { rentCents: 1 } });
     const a = await correr(verContrato, { contratoId: ajeno.id });
     const b = await correr(verContrato, { contratoId: "no-existe" });
+    expect(a.respuesta.isError).toBe(true);
     expect(a.datos).toEqual(b.datos);
   });
 });
