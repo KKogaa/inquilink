@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ContextoGrupo } from "@/lib/grupo";
 import { formatMoneyCorto } from "@/lib/money";
 import { listUnitsWithOccupancy, type OcupacionUnidad } from "@/lib/unidades";
-import { DeleteUnitForm, UnitForm } from "./unit-forms";
+import { BulkUnitsForm, DeleteUnitForm, UnitForm } from "./unit-forms";
 
 export async function UnitSection({
   ctx,
@@ -63,6 +63,9 @@ export async function UnitSection({
 
       <h3 className="text-sm font-medium">Nueva unidad</h3>
       <UnitForm propertyId={propertyId} />
+
+      <h3 className="text-sm font-medium">Agregar varias</h3>
+      <BulkUnitsForm propertyId={propertyId} />
     </section>
   );
 }

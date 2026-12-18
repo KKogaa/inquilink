@@ -46,6 +46,44 @@ export async function deleteUnit(
   return { ok: true };
 }
 
+export type BulkUnitsValues = { desde: string; hasta: string; porPiso: string };
+
+export type BulkUnitsState = {
+  ok: boolean;
+  error?: string;
+  fieldErrors?: Partial<Record<keyof BulkUnitsValues, string[]>>;
+  values?: BulkUnitsValues;
+  preview?: unidades.BulkUnitRow[];
+  summary?: { created: number; skipped: number };
+};
+
+export async function bulkUnits(
+  _state: BulkUnitsState | null,
+  formData: FormData,
+): Promise<BulkUnitsState> {
+  const text = (field: string) => String(formData.get(field) ?? "");
+  const values = { desde: text("desde"), hasta: text("hasta"), porPiso: text("porPiso") };
+  const acc = await acceso();
+  if ("error" in acc) return { ok: false, error: acc.error, values };
+
+  const parsed = unidades.bulkUnitsSchema.safeParse(values);
+  if (!parsed.success) {
+    return { ok: false, fieldErrors: z.flattenError(parsed.error).fieldErrors, values };
+  }
+
+  const propertyId = text("propertyId");
+  if (text("intent") !== "create") {
+    const preview = await unidades.previewUnitsBulk(acc.ctx, propertyId, parsed.data);
+    return preview ? { ok: true, values, preview } : { ok: false, error: "El edificio no existe", values };
+  }
+
+  const result = await unidades.createUnitsBulk(acc.ctx, propertyId, parsed.data);
+  if (!result.ok) return { ok: false, error: result.error, values };
+
+  revalidatePath("/", "layout");
+  return { ok: true, summary: { created: result.created, skipped: result.skipped } };
+}
+
 async function save(
   formData: FormData,
   write: (ctx: ContextoGrupo, input: unidades.UnitInput) => Promise<unidades.UnitResult>,

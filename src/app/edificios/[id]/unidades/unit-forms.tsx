@@ -1,10 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import {
+  bulkUnits,
   createUnit,
   deleteUnit,
   updateUnit,
+  type BulkUnitsState,
+  type BulkUnitsValues,
   type UnitFormState,
   type UnitValues,
 } from "./actions";
@@ -61,6 +64,101 @@ export function UnitForm({ propertyId, unit }: UnitFormProps) {
           {pending ? "Guardando..." : submitLabel}
         </button>
         {state?.ok && <span className="text-sm text-emerald-600">Unidad guardada.</span>}
+        {state?.error && (
+          <span role="alert" className="text-sm text-rose-600">
+            {state.error}
+          </span>
+        )}
+      </div>
+    </form>
+  );
+}
+
+const BULK_INPUTS: { name: keyof BulkUnitsValues; label: string }[] = [
+  { name: "desde", label: "Desde el piso" },
+  { name: "hasta", label: "Hasta el piso" },
+  { name: "porPiso", label: "Unidades por piso" },
+];
+
+export function BulkUnitsForm({ propertyId }: { propertyId: string }) {
+  const [state, formAction, pending] = useActionState<BulkUnitsState | null, FormData>(
+    bulkUnits,
+    null,
+  );
+  const [editedAt, setEditedAt] = useState<BulkUnitsState | null>(null);
+  const preview = editedAt === state ? undefined : state?.preview;
+  const toCreate = preview?.filter((row) => !row.exists).length ?? 0;
+
+  return (
+    <form
+      action={formAction}
+      onChange={() => setEditedAt(state)}
+      noValidate
+      className="grid gap-3 sm:grid-cols-3"
+    >
+      <input type="hidden" name="propertyId" value={propertyId} />
+
+      {BULK_INPUTS.map(({ name, label }) => (
+        <label key={name} className="grid content-start gap-1 text-sm">
+          {label}
+          <input
+            name={name}
+            inputMode="numeric"
+            defaultValue={state?.values?.[name]}
+            className={FIELD}
+          />
+          {state?.fieldErrors?.[name] && (
+            <span role="alert" className="text-rose-600">
+              {state.fieldErrors[name][0]}
+            </span>
+          )}
+        </label>
+      ))}
+
+      {preview && (
+        <ul className="flex flex-wrap gap-2 text-sm sm:col-span-3" aria-label="Vista previa">
+          {preview.map((row) => (
+            <li
+              key={row.label}
+              className="rounded-md border border-black/15 px-2 py-1 dark:border-white/20"
+            >
+              {row.label} · Piso {row.floor}
+              {row.exists && <span className="text-amber-600"> · ya existe</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+        <button
+          type="submit"
+          name="intent"
+          value="preview"
+          disabled={pending}
+          className="rounded-md border border-black/15 px-4 py-2 text-sm font-medium disabled:opacity-50 dark:border-white/20"
+        >
+          Ver vista previa
+        </button>
+        {preview && toCreate > 0 && (
+          <button
+            type="submit"
+            name="intent"
+            value="create"
+            disabled={pending}
+            className="rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+          >
+            {pending ? "Creando..." : `Crear ${toCreate} unidades`}
+          </button>
+        )}
+        {preview && toCreate === 0 && (
+          <span className="text-sm">Todas las unidades ya existen.</span>
+        )}
+        {state?.summary && (
+          <span className="text-sm text-emerald-600">
+            {state.summary.created} unidades creadas
+            {state.summary.skipped > 0 && `, ${state.summary.skipped} ya existian`}.
+          </span>
+        )}
         {state?.error && (
           <span role="alert" className="text-sm text-rose-600">
             {state.error}

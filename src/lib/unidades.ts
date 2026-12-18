@@ -31,6 +31,95 @@ export const unitSchema = z.object({
 
 export type UnitInput = z.infer<typeof unitSchema>;
 
+export const MAX_UNIDADES_MASIVAS = 200;
+export const MAX_POR_PISO = 99;
+const MAX_PISO = 99;
+
+const entero = (mensaje: string) =>
+  z.coerce.number(mensaje).pipe(z.int(mensaje).min(1, "Debe ser al menos 1"));
+
+export const bulkUnitsSchema = z
+  .object({
+    desde: entero("El piso inicial debe ser un numero entero").pipe(
+      z.number().max(MAX_PISO, `El piso no puede pasar de ${MAX_PISO}`),
+    ),
+    hasta: entero("El piso final debe ser un numero entero").pipe(
+      z.number().max(MAX_PISO, `El piso no puede pasar de ${MAX_PISO}`),
+    ),
+    porPiso: entero("Las unidades por piso deben ser un numero entero").pipe(
+      z.number().max(MAX_POR_PISO, `Maximo ${MAX_POR_PISO} unidades por piso`),
+    ),
+  })
+  .refine((v) => v.desde <= v.hasta, {
+    path: ["desde"],
+    message: "El piso inicial no puede ser mayor que el final",
+  })
+  .refine((v) => (v.hasta - v.desde + 1) * v.porPiso <= MAX_UNIDADES_MASIVAS, {
+    path: ["porPiso"],
+    message: `Maximo ${MAX_UNIDADES_MASIVAS} unidades a la vez`,
+  });
+
+export type BulkUnitsInput = z.infer<typeof bulkUnitsSchema>;
+
+export type BulkUnitRow = { label: string; floor: number; exists: boolean };
+
+export type BulkUnitsResult =
+  | { ok: true; created: number; skipped: number }
+  | { ok: false; error: string };
+
+/** Etiquetas piso*100+n, de la mas baja a la mas alta. */
+export function bulkUnitLabels({ desde, hasta, porPiso }: BulkUnitsInput) {
+  const floors = Array.from({ length: hasta - desde + 1 }, (_, i) => desde + i);
+  return floors.flatMap((floor) =>
+    Array.from({ length: porPiso }, (_, i) => ({ label: String(floor * 100 + i + 1), floor })),
+  );
+}
+
+async function edificioDelGrupo(ctx: ContextoGrupo, propertyId: string) {
+  return db.property.findFirst({ where: whereEdificio(ctx, { propertyId }), select: { id: true } });
+}
+
+/** null si el edificio no existe en el grupo. */
+export async function previewUnitsBulk(
+  ctx: ContextoGrupo,
+  propertyId: string,
+  input: BulkUnitsInput,
+): Promise<BulkUnitRow[] | null> {
+  const edificio = await edificioDelGrupo(ctx, propertyId);
+  if (!edificio) return null;
+
+  const existing = await db.unit.findMany({ where: { propertyId: edificio.id }, select: { label: true } });
+  const taken = new Set(existing.map((unit) => unit.label));
+  return bulkUnitLabels(input).map((row) => ({ ...row, exists: taken.has(row.label) }));
+}
+
+export async function createUnitsBulk(
+  ctx: ContextoGrupo,
+  propertyId: string,
+  input: BulkUnitsInput,
+): Promise<BulkUnitsResult> {
+  const edificio = await edificioDelGrupo(ctx, propertyId);
+  if (!edificio) return EDIFICIO_NO_EXISTE;
+
+  try {
+    return await db.$transaction(async (tx) => {
+      const existing = await tx.unit.findMany({ where: { propertyId: edificio.id }, select: { label: true } });
+      const taken = new Set(existing.map((unit) => unit.label));
+      const all = bulkUnitLabels(input);
+      const rows = all.filter((row) => !taken.has(row.label));
+      await tx.unit.createMany({ data: rows.map((row) => ({ propertyId: edificio.id, ...row })) });
+      return { ok: true as const, created: rows.length, skipped: all.length - rows.length };
+    });
+  } catch (error) {
+    const code = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : "";
+    if (code === "P2002") {
+      return { ok: false, error: "Otra unidad con ese nombre se creo mientras tanto. Vuelve a revisar" };
+    }
+    if (code === "P2003") return EDIFICIO_NO_EXISTE;
+    throw error;
+  }
+}
+
 export type UnitResult = { ok: true } | { ok: false; error: string; field?: "label" };
 
 export function listUnits(ctx: ContextoGrupo, propertyId: string) {
@@ -164,7 +253,7 @@ export async function deleteUnit(ctx: ContextoGrupo, id: string): Promise<UnitRe
   return exists ? { ok: false, error: "No se puede eliminar: la unidad tiene contratos" } : UNIDAD_NO_EXISTE;
 }
 
-const EDIFICIO_NO_EXISTE: UnitResult = { ok: false, error: "El edificio no existe" };
+const EDIFICIO_NO_EXISTE = { ok: false, error: "El edificio no existe" } as const;
 const UNIDAD_NO_EXISTE: UnitResult = { ok: false, error: "La unidad no existe" };
 
 const SAVE_ERRORS: Partial<Record<string, Extract<UnitResult, { ok: false }>>> = {
