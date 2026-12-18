@@ -256,6 +256,19 @@ describe("listUnitsWithOccupancy", () => {
     expect(fila.ocupacion).toMatchObject({ desde: { year: 2026, month: 5 }, ultimaRentaCents: 150000 });
   });
 
+  it("ignora contratos PENDING y usa la renta vigente por cambios de renta", async () => {
+    const edificio = await nuevoEdificio();
+    const unit = await db.unit.create({ data: { propertyId: edificio.id, label: "1" } });
+    await contrato(edificio.id, unit.id, { status: "PENDING", endDate: fecha("2030-01-01") });
+    const activo = await contrato(edificio.id, unit.id, { status: "ACTIVE", rentCents: 100000 });
+    await db.rentChange.create({
+      data: { leaseId: activo.id, effectiveYear: 2020, effectiveMonth: 1, rentCents: 120000 },
+    });
+
+    const [fila] = await unidades_(edificio.id);
+    expect(fila.ocupacion).toMatchObject({ estado: "OCUPADA", rentCents: 120000 });
+  });
+
   it("no mezcla unidades de otros edificios", async () => {
     const [a, b] = [await nuevoEdificio(), await nuevoEdificio()];
     await db.unit.create({ data: { propertyId: a.id, label: "A" } });

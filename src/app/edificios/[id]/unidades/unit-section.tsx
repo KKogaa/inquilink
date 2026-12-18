@@ -26,6 +26,7 @@ export async function UnitSection({ propertyId }: { propertyId: string }) {
                 <summary className="cursor-pointer text-sm">
                   <span className="font-medium">{unit.label}</span>
                   <span className="text-black/60 dark:text-white/60">{describe(unit)}</span>
+                  <span className="block text-black/60 dark:text-white/60">{ocupacionTexto(unit.ocupacion)}</span>
                 </summary>
                 <Link
                   href={`/edificios/${propertyId}/unidades/${unit.id}`}
@@ -33,7 +34,6 @@ export async function UnitSection({ propertyId }: { propertyId: string }) {
                 >
                   Ver unidad
                 </Link>
-                <p className="text-sm text-black/60 dark:text-white/60">{ocupacionTexto(unit.ocupacion)}</p>
                 <div className="mt-3 flex flex-col gap-3">
                   <UnitForm
                     propertyId={propertyId}
