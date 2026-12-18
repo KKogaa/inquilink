@@ -17,7 +17,7 @@ import {
   type LeaseStatus,
   type PaymentMethod,
 } from "@/lib/domain";
-import { getTenantHistory, totalsByCurrency } from "@/lib/inquilino-historial";
+import { getTenantHistory, paymentBehavior, totalsByCurrency, type PaymentBehavior } from "@/lib/inquilino-historial";
 import { formatMoney } from "@/lib/money";
 import { formatDate, formatPeriod } from "@/lib/period";
 import { currentRentCents } from "@/lib/renta-cambio";
@@ -33,6 +33,7 @@ export default async function TenantHistoryPage({ params }: PageProps<"/inquilin
 
   const { tenant, otherRecords } = history;
   const totals = totalsByCurrency(tenant.leases);
+  const behavior = paymentBehavior(tenant.leases);
 
   return (
     <div className="flex flex-col gap-8">
@@ -68,6 +69,8 @@ export default async function TenantHistoryPage({ params }: PageProps<"/inquilin
           />
         </dl>
       ))}
+
+      <BehaviorSummary behavior={behavior} />
 
       {tenant.leases.length === 0 && (
         <p className="text-sm text-black/60 dark:text-white/60">
@@ -149,6 +152,50 @@ function LeaseHistory({ lease }: { lease: Lease }) {
           />
         ))}
       </Block>
+    </section>
+  );
+}
+
+function BehaviorSummary({ behavior }: { behavior: PaymentBehavior[] }) {
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-lg font-medium">Comportamiento de pago</h2>
+      {behavior.every((row) => row.dueCount === 0) && (
+        <p className="text-sm text-black/60 dark:text-white/60">Aun no hay cargos vencidos</p>
+      )}
+      {behavior.map((row) => (
+        <div key={row.currency} className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">{row.currency}</h3>
+          <dl className="grid gap-3 text-sm sm:grid-cols-4">
+            {row.dueCount > 0 && (
+              <>
+                <Figure label="Cargos de alquiler vencidos" value={String(row.dueCount)} />
+                <Figure
+                  label="Pagados a tiempo"
+                  value={`${row.onTimeCount} de ${row.dueCount} (${row.onTimePercent}%)`}
+                />
+                <Figure
+                  label="Atraso promedio"
+                  value={row.averageDaysLate === null ? "—" : `${row.averageDaysLate} dias`}
+                />
+              </>
+            )}
+            <Figure label="Deuda vencida" value={money(row.overdueDebtCents, row.currency)} />
+          </dl>
+          {(row.retainedCents > 0 || row.refundedCents > 0) && (
+            <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              <Figure
+                label="Garantia retenida"
+                value={[money(row.retainedCents, row.currency), ...row.retainedReasons].join(" · ")}
+              />
+              <Figure
+                label="Garantia devuelta"
+                value={[money(row.refundedCents, row.currency), ...row.refundedReasons].join(" · ")}
+              />
+            </dl>
+          )}
+        </div>
+      ))}
     </section>
   );
 }
