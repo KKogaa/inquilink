@@ -1,0 +1,27 @@
+import type { db as Db } from "@/lib/db";
+
+/** JSON de todo lo alcanzable desde el grupo, ordenado por id: antes === despues significa "intacto". */
+export async function huellaDeGrupo(db: typeof Db, grupoId: string): Promise<string> {
+  const edificios = await db.property.findMany({
+    where: { grupoId },
+    orderBy: { id: "asc" },
+    include: {
+      tenants: { orderBy: { id: "asc" } },
+      units: {
+        orderBy: { id: "asc" },
+        include: {
+          leases: {
+            orderBy: { id: "asc" },
+            include: {
+              charges: { orderBy: { id: "asc" } },
+              payments: { orderBy: { id: "asc" } },
+              depositMovements: { orderBy: { id: "asc" } },
+              rentChanges: { orderBy: { id: "asc" } },
+            },
+          },
+        },
+      },
+    },
+  });
+  return JSON.stringify(edificios);
+}

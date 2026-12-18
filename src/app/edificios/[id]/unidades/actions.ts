@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
+import type { ContextoGrupo } from "@/lib/grupo";
 import * as unidades from "@/lib/unidades";
 
 export type UnitValues = Record<keyof unidades.UnitInput, string>;
@@ -20,7 +21,7 @@ export async function createUnit(
   formData: FormData,
 ): Promise<UnitFormState> {
   const propertyId = String(formData.get("propertyId") ?? "");
-  return save(formData, (input) => unidades.createUnit(propertyId, input));
+  return save(formData, (ctx, input) => unidades.createUnit(ctx, propertyId, input));
 }
 
 export async function updateUnit(
@@ -28,17 +29,17 @@ export async function updateUnit(
   formData: FormData,
 ): Promise<UnitFormState> {
   const id = String(formData.get("id") ?? "");
-  return save(formData, (input) => unidades.updateUnit(id, input));
+  return save(formData, (ctx, input) => unidades.updateUnit(ctx, id, input));
 }
 
 export async function deleteUnit(
   _state: UnitFormState | null,
   formData: FormData,
 ): Promise<UnitFormState> {
-  const denied = await ownerError();
-  if (denied) return { ok: false, error: denied };
+  const acc = await acceso();
+  if ("error" in acc) return { ok: false, error: acc.error };
 
-  const result = await unidades.deleteUnit(String(formData.get("id") ?? ""));
+  const result = await unidades.deleteUnit(acc.ctx, String(formData.get("id") ?? ""));
   if (!result.ok) return { ok: false, error: result.error };
 
   revalidatePath("/", "layout");
@@ -47,18 +48,18 @@ export async function deleteUnit(
 
 async function save(
   formData: FormData,
-  write: (input: unidades.UnitInput) => Promise<unidades.UnitResult>,
+  write: (ctx: ContextoGrupo, input: unidades.UnitInput) => Promise<unidades.UnitResult>,
 ): Promise<UnitFormState> {
   const values = valuesFrom(formData);
-  const denied = await ownerError();
-  if (denied) return { ok: false, error: denied, values };
+  const acc = await acceso();
+  if ("error" in acc) return { ok: false, error: acc.error, values };
 
   const parsed = unidades.unitSchema.safeParse(values);
   if (!parsed.success) {
     return { ok: false, fieldErrors: z.flattenError(parsed.error).fieldErrors, values };
   }
 
-  const result = await write(parsed.data);
+  const result = await write(acc.ctx, parsed.data);
   if (!result.ok) {
     return result.field
       ? { ok: false, fieldErrors: { [result.field]: [result.error] }, values }
@@ -69,12 +70,11 @@ async function save(
   return { ok: true };
 }
 
-async function ownerError(): Promise<string | null> {
+async function acceso(): Promise<{ ctx: ContextoGrupo } | { error: string }> {
   try {
-    await requireOwner();
-    return null;
+    return { ctx: await requireGrupo() };
   } catch (error) {
-    if (error instanceof UnauthorizedError) return error.message;
+    if (error instanceof UnauthorizedError) return { error: error.message };
     throw error;
   }
 }

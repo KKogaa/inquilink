@@ -1,10 +1,10 @@
-import { requireOwner, UnauthorizedError } from "../../../lib/auth";
+import { requireGrupo, UnauthorizedError } from "../../../lib/auth";
 import { anioSchema, csvDePagos } from "../../../lib/resumen-anual";
 import { getPagosDelAnio } from "../../../lib/resumen-anual-queries";
 
 export async function GET(request: Request): Promise<Response> {
   try {
-    await requireOwner();
+    await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return new Response(error.message, { status: 403 });
     throw error;

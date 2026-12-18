@@ -1,0 +1,14 @@
+[
+  "resumen-anual-queries.ts#getPagosDelAnio",
+  "sunat-pago.ts#registrarPago1683",
+  "sunat-pago.ts#actualizarPago1683",
+  "sunat-pago.ts#eliminarPago1683",
+  "sunat-pago.ts#getPagos1683",
+  "sunat-pago.ts#estadoMes1683",
+  "sunat-vencimiento.ts#getRuc",
+  "sunat-vencimiento.ts#guardarRuc",
+  "sunat-vencimiento.ts#fechaVencimiento1683",
+  "sunat-vencimiento.ts#getVencimientosDelAnio",
+  "sunat-vencimiento.ts#reemplazarVencimientos",
+  "tax.ts#rentaRecibidaPorMes"
+]

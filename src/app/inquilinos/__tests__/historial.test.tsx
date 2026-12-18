@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 const dir = mkdtempSync(join(tmpdir(), "inquilink-"));
 const url = `file:${join(dir, "test.db")}`;
 vi.stubEnv("DATABASE_URL", url);
-vi.mock("@/lib/auth", () => ({ requireOwner: vi.fn(), UnauthorizedError: class extends Error {} }));
+vi.mock("@/lib/auth", () => ({ requireGrupo: vi.fn(), UnauthorizedError: class extends Error {} }));
 
 const { db } = await import("@/lib/db");
 const { getTenantHistory, totalsByCurrency } = await import("@/lib/inquilino-historial");

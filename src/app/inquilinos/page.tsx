@@ -2,14 +2,15 @@ import Link from "next/link";
 import { DOC_TYPE_LABEL, type DocType } from "@/lib/domain";
 import { getProperties } from "@/lib/queries";
 import { getTenantRosters } from "@/lib/tenants";
-import { accessDenied } from "./acceso";
+import { contextoOAcceso } from "./acceso";
 
 export default async function TenantsPage({ searchParams }: PageProps<"/inquilinos">) {
-  const denied = await accessDenied();
-  if (denied) return denied;
+  const acceso = await contextoOAcceso();
+  if ("denegado" in acceso) return acceso.denegado;
+  const { ctx } = acceso;
 
   const { edificio } = await searchParams;
-  const properties = await getProperties();
+  const properties = await getProperties(ctx);
   const selectedId = properties.find((property) => property.id === edificio)?.id;
   const rosters = await getTenantRosters({ propertyId: selectedId });
   const newHref = selectedId ? `/inquilinos/nuevo?edificio=${selectedId}` : "/inquilinos/nuevo";

@@ -1,11 +1,11 @@
 import { notFound } from "next/navigation";
 import { getTenant } from "@/lib/tenants";
-import { accessDenied } from "../../acceso";
+import { contextoOAcceso } from "../../acceso";
 import { DeleteTenantForm, TenantForm } from "../../tenant-form";
 
 export default async function EditTenantPage({ params }: PageProps<"/inquilinos/[id]/editar">) {
-  const denied = await accessDenied();
-  if (denied) return denied;
+  const acceso = await contextoOAcceso();
+  if ("denegado" in acceso) return acceso.denegado;
 
   const { id } = await params;
   const tenant = await getTenant(id);

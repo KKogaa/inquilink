@@ -1,35 +1,23 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createClient } from "@libsql/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { ContextoGrupo } from "../grupo";
+import { crearBaseDePrueba } from "./aislamiento/helpers/base-de-prueba";
 
-const dir = mkdtempSync(join(tmpdir(), "inquilink-"));
-const url = `file:${join(dir, "test.db")}`;
-
+let base: Awaited<ReturnType<typeof crearBaseDePrueba>>;
 let unidades: typeof import("../unidades");
 let db: typeof import("../db").db;
+let ctx: ContextoGrupo;
 
 beforeAll(async () => {
-  const client = createClient({ url });
-  const migrations = "prisma/migrations";
-  const names = readdirSync(migrations, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
-  await client.executeMultiple(
-    names.map((name) => readFileSync(join(migrations, name, "migration.sql"), "utf8")).join("\n"),
-  );
-  client.close();
-
-  process.env.DATABASE_URL = url;
+  base = await crearBaseDePrueba();
   unidades = await import("../unidades");
   ({ db } = await import("../db"));
+  const grupo = await db.grupo.create({ data: { nombre: "Grupo de prueba" } });
+  ctx = { userId: "user_prueba", email: null, grupoId: grupo.id, rol: "OWNER", legado: false };
 });
 
 afterAll(async () => {
   await db.$disconnect();
-  rmSync(dir, { recursive: true, force: true });
+  await base.cerrar();
 });
 
 const vacios = { label: "101", floor: "", bedrooms: "", area: "", notes: "" };
@@ -39,7 +27,7 @@ function datos(cambios: Partial<typeof vacios> = {}) {
 }
 
 async function nuevoEdificio() {
-  return db.property.create({ data: { name: "Edificio Prueba", address: "Calle Falsa 123" } });
+  return db.property.create({ data: { grupoId: ctx.grupoId, name: "Edificio Prueba", address: "Calle Falsa 123" } });
 }
 
 describe("unitSchema", () => {
@@ -81,23 +69,23 @@ describe("unidades", () => {
     const building = await nuevoEdificio();
     const other = await nuevoEdificio();
 
-    expect(await unidades.createUnit(building.id, datos())).toEqual({ ok: true });
-    expect(await unidades.createUnit(other.id, datos())).toEqual({ ok: true });
+    expect(await unidades.createUnit(ctx, building.id, datos())).toEqual({ ok: true });
+    expect(await unidades.createUnit(ctx, other.id, datos())).toEqual({ ok: true });
 
-    expect((await unidades.listUnits(building.id)).map((unit) => unit.label)).toEqual(["101"]);
+    expect((await unidades.listUnits(ctx, building.id)).map((unit) => unit.label)).toEqual(["101"]);
   });
 
   it("rechaza una etiqueta repetida en el mismo edificio sin guardar nada", async () => {
     const building = await nuevoEdificio();
-    await unidades.createUnit(building.id, datos());
-    await unidades.createUnit(building.id, datos({ label: "102" }));
-    const [, second] = await unidades.listUnits(building.id);
+    await unidades.createUnit(ctx, building.id, datos());
+    await unidades.createUnit(ctx, building.id, datos({ label: "102" }));
+    const [, second] = await unidades.listUnits(ctx, building.id);
 
-    expect(await unidades.createUnit(building.id, datos())).toMatchObject({ field: "label" });
-    expect(await unidades.updateUnit(second.id, datos({ floor: "9" }))).toMatchObject({
+    expect(await unidades.createUnit(ctx, building.id, datos())).toMatchObject({ field: "label" });
+    expect(await unidades.updateUnit(ctx, second.id, datos({ floor: "9" }))).toMatchObject({
       field: "label",
     });
-    expect(await unidades.listUnits(building.id)).toMatchObject([
+    expect(await unidades.listUnits(ctx, building.id)).toMatchObject([
       { label: "101" },
       { label: "102", floor: null },
     ]);
@@ -105,20 +93,20 @@ describe("unidades", () => {
 
   it("guarda los cambios de una unidad sin contratos", async () => {
     const building = await nuevoEdificio();
-    await unidades.createUnit(building.id, datos());
-    const [unit] = await unidades.listUnits(building.id);
+    await unidades.createUnit(ctx, building.id, datos());
+    const [unit] = await unidades.listUnits(ctx, building.id);
     const cambios = { floor: "2", bedrooms: "3", area: "80", notes: "Con balcon" };
 
-    expect(await unidades.updateUnit(unit.id, datos(cambios))).toEqual({ ok: true });
-    expect(await unidades.listUnits(building.id)).toMatchObject([
+    expect(await unidades.updateUnit(ctx, unit.id, datos(cambios))).toEqual({ ok: true });
+    expect(await unidades.listUnits(ctx, building.id)).toMatchObject([
       { floor: 2, bedrooms: 3, area: 80, notes: "Con balcon" },
     ]);
   });
 
   it("no elimina una unidad con un contrato, aunque este terminado", async () => {
     const building = await nuevoEdificio();
-    await unidades.createUnit(building.id, datos());
-    const [unit] = await unidades.listUnits(building.id);
+    await unidades.createUnit(ctx, building.id, datos());
+    const [unit] = await unidades.listUnits(ctx, building.id);
     const tenant = await db.tenant.create({
       data: { propertyId: building.id, fullName: "Inquilino Prueba", docNumber: "00000000" },
     });
@@ -133,33 +121,33 @@ describe("unidades", () => {
       },
     });
 
-    expect(await unidades.deleteUnit(unit.id)).toEqual({
+    expect(await unidades.deleteUnit(ctx, unit.id)).toEqual({
       ok: false,
       error: "No se puede eliminar: la unidad tiene contratos",
     });
-    expect(await unidades.listUnits(building.id)).toHaveLength(1);
+    expect(await unidades.listUnits(ctx, building.id)).toHaveLength(1);
   });
 
   it("elimina una unidad sin contratos", async () => {
     const building = await nuevoEdificio();
-    await unidades.createUnit(building.id, datos());
-    const [unit] = await unidades.listUnits(building.id);
+    await unidades.createUnit(ctx, building.id, datos());
+    const [unit] = await unidades.listUnits(ctx, building.id);
 
-    expect(await unidades.deleteUnit(unit.id)).toEqual({ ok: true });
-    expect(await unidades.listUnits(building.id)).toEqual([]);
+    expect(await unidades.deleteUnit(ctx, unit.id)).toEqual({ ok: true });
+    expect(await unidades.listUnits(ctx, building.id)).toEqual([]);
   });
 
   it("informa cuando la unidad o el edificio no existen", async () => {
-    expect(await unidades.createUnit("no-existe", datos())).toMatchObject({ ok: false });
-    expect(await unidades.updateUnit("no-existe", datos())).toMatchObject({ ok: false });
-    expect(await unidades.deleteUnit("no-existe")).toMatchObject({ ok: false });
+    expect(await unidades.createUnit(ctx, "no-existe", datos())).toMatchObject({ ok: false });
+    expect(await unidades.updateUnit(ctx, "no-existe", datos())).toMatchObject({ ok: false });
+    expect(await unidades.deleteUnit(ctx, "no-existe")).toMatchObject({ ok: false });
   });
 
   describe("getUnitDetail", () => {
     async function unidadConContratos() {
       const building = await nuevoEdificio();
-      await unidades.createUnit(building.id, datos());
-      const [unit] = await unidades.listUnits(building.id);
+      await unidades.createUnit(ctx, building.id, datos());
+      const [unit] = await unidades.listUnits(ctx, building.id);
       const tenant = await db.tenant.create({
         data: { propertyId: building.id, fullName: "Inquilino Prueba", docNumber: "00000000" },
       });
@@ -184,7 +172,7 @@ describe("unidades", () => {
         });
       }
 
-      const detail = await unidades.getUnitDetail(building.id, unit.id);
+      const detail = await unidades.getUnitDetail(ctx, building.id, unit.id);
 
       expect(detail?.unit.leases.map((lease) => lease.id)).toEqual([vigente.id, antiguo.id]);
       expect(detail?.recentPayments.map((payment) => payment.amountCents)).toEqual([
@@ -196,8 +184,8 @@ describe("unidades", () => {
       const { unit } = await unidadConContratos();
       const otro = await nuevoEdificio();
 
-      expect(await unidades.getUnitDetail(otro.id, unit.id)).toBeNull();
-      expect(await unidades.getUnitDetail(otro.id, "no-existe")).toBeNull();
+      expect(await unidades.getUnitDetail(ctx, otro.id, unit.id)).toBeNull();
+      expect(await unidades.getUnitDetail(ctx, otro.id, "no-existe")).toBeNull();
     });
   });
 });
@@ -281,6 +269,6 @@ describe("listUnitsWithOccupancy", () => {
   });
 
   function unidades_(propertyId: string) {
-    return unidades.listUnitsWithOccupancy({ propertyId });
+    return unidades.listUnitsWithOccupancy(ctx, { propertyId });
   }
 });

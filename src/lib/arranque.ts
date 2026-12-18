@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { whereContrato, type ContextoGrupo } from "./grupo";
 
 export type EtapaArranque = "SIN_EDIFICIOS" | "SIN_CONTRATOS" | "COBRANDO";
 
@@ -19,6 +20,6 @@ export function mostrarSoloGuia(
   return etapa === "SIN_CONTRATOS" && !edificioElegido && !hayHistorial;
 }
 
-export function contarContratosActivos(): Promise<number> {
-  return db.lease.count({ where: { status: "ACTIVE" } });
+export function contarContratosActivos(ctx: ContextoGrupo): Promise<number> {
+  return db.lease.count({ where: { AND: [whereContrato(ctx), { status: "ACTIVE" }] } });
 }

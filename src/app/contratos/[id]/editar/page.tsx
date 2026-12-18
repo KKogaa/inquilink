@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
 import { getLeaseDetail } from "@/lib/contratos";
 import type { Currency } from "@/lib/domain";
 import { formatMoney } from "@/lib/money";
@@ -9,7 +9,7 @@ import { LeaseEditForm } from "./edit-form";
 
 export default async function EditLeasePage({ params }: PageProps<"/contratos/[id]/editar">) {
   try {
-    await requireOwner();
+    await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return <p className="text-sm">{error.message}</p>;
     throw error;

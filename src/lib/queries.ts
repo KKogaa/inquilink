@@ -1,5 +1,6 @@
 import type { Charge, Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
+import { whereEdificio, type ContextoGrupo, type PropertyScope } from "./grupo";
 import {
   assertSameProperty,
   chargePaidCents,
@@ -18,8 +19,8 @@ import {
 } from "./domain";
 import { dueDateFor, type Period } from "./period";
 
-/** Filtro de edificio: sin propertyId se ven todos. */
-export type PropertyScope = { propertyId?: string };
+/** Hasta que #85/#86 muden sus importaciones; el tipo vive en grupo.ts. */
+export type { PropertyScope };
 
 export type LeaseRow = {
   leaseId: string;
@@ -81,8 +82,9 @@ export async function getLeaseRowsForPeriod(
 }
 
 /** Edificios con su cantidad de unidades e inquilinos, para el selector del tablero. */
-export async function getProperties() {
+export async function getProperties(ctx: ContextoGrupo) {
   return db.property.findMany({
+    where: whereEdificio(ctx),
     orderBy: { name: "asc" },
     include: { _count: { select: { units: true, tenants: true } } },
   });

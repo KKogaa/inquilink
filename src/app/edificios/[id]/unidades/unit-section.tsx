@@ -1,10 +1,17 @@
 import Link from "next/link";
+import type { ContextoGrupo } from "@/lib/grupo";
 import { formatMoneyCorto } from "@/lib/money";
 import { listUnitsWithOccupancy, type OcupacionUnidad } from "@/lib/unidades";
 import { DeleteUnitForm, UnitForm } from "./unit-forms";
 
-export async function UnitSection({ propertyId }: { propertyId: string }) {
-  const units = await listUnitsWithOccupancy({ propertyId });
+export async function UnitSection({
+  ctx,
+  propertyId,
+}: {
+  ctx: ContextoGrupo;
+  propertyId: string;
+}) {
+  const units = await listUnitsWithOccupancy(ctx, { propertyId });
   const ocupadas = units.filter((unit) => unit.ocupacion.estado === "OCUPADA").length;
 
   return (

@@ -3,7 +3,7 @@ import { ZodError } from "zod";
 import { UnauthorizedError } from "../auth";
 import { CrossPropertyLeaseError, LeaseOverlapError } from "../domain";
 import { MAX_CARACTERES_SALIDA } from "./config";
-import { requireOwnerMcp } from "./auth";
+import { requireGrupoMcp } from "./auth";
 import { ErrorHerramienta, type Herramienta } from "./herramienta";
 import { HERRAMIENTAS } from "./herramientas";
 
@@ -42,7 +42,7 @@ function mensajeZod(e: ZodError): string {
 
 /**
  * Unico limite de errores y unica puerta de acceso: ninguna herramienta corre sin
- * `requireOwnerMcp`. Lo desconocido se relanza.
+ * `requireGrupoMcp`. Lo desconocido se relanza.
  */
 export async function ejecutarHerramienta(
   def: Herramienta,
@@ -50,12 +50,12 @@ export async function ejecutarHerramienta(
   authInfo: unknown,
 ): Promise<RespuestaHerramienta> {
   try {
-    await requireOwnerMcp(authInfo);
+    const ctx = await requireGrupoMcp(authInfo);
 
     const entrada = def.entrada.safeParse(args ?? {});
     if (!entrada.success) return error(mensajeZod(entrada.error));
 
-    const resultado = await def.ejecutar(entrada.data);
+    const resultado = await def.ejecutar(entrada.data, ctx);
     return { content: [{ type: "text", text: aTexto(resultado) }] };
   } catch (e) {
     if (e instanceof UnauthorizedError) return error(e.message);

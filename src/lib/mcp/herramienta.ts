@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import type { ContextoGrupo } from "../grupo";
 
 export type AnotacionesHerramienta = {
   readOnlyHint?: boolean;
@@ -13,7 +14,7 @@ export type Herramienta = {
   descripcion: string;
   entrada: z.ZodObject;
   anotaciones: AnotacionesHerramienta;
-  ejecutar(args: unknown): Promise<unknown>;
+  ejecutar(args: unknown, ctx: ContextoGrupo): Promise<unknown>;
 };
 
 export type ResultadoMcp<T> = { ok: true; valor: T } | { ok: false; error: string };
@@ -31,7 +32,7 @@ export function definirLectura<E extends z.ZodObject>(def: {
   titulo: string;
   descripcion: string;
   entrada: E;
-  ejecutar(args: z.infer<E>): Promise<unknown>;
+  ejecutar(args: z.infer<E>, ctx: ContextoGrupo): Promise<unknown>;
 }): Herramienta {
   return {
     nombre: def.nombre,
@@ -39,7 +40,7 @@ export function definirLectura<E extends z.ZodObject>(def: {
     descripcion: def.descripcion,
     entrada: def.entrada,
     anotaciones: { readOnlyHint: true },
-    ejecutar: (args) => def.ejecutar(args as z.infer<E>),
+    ejecutar: (args, ctx) => def.ejecutar(args as z.infer<E>, ctx),
   };
 }
 
@@ -56,8 +57,8 @@ export function definirEscritura<E extends z.ZodObject, V>(def: {
   entrada: E;
   destructiva: boolean;
   idempotente: boolean;
-  preparar(args: z.infer<E>): Promise<ResultadoMcp<V>>;
-  aplicar(vista: V): Promise<ResultadoMcp<unknown>>;
+  preparar(args: z.infer<E>, ctx: ContextoGrupo): Promise<ResultadoMcp<V>>;
+  aplicar(vista: V, ctx: ContextoGrupo): Promise<ResultadoMcp<unknown>>;
 }): Herramienta {
   const entrada = def.entrada.extend({
     confirmar: z
@@ -76,16 +77,16 @@ export function definirEscritura<E extends z.ZodObject, V>(def: {
       destructiveHint: def.destructiva,
       idempotentHint: def.idempotente,
     },
-    async ejecutar(args) {
+    async ejecutar(args, ctx) {
       const { confirmar, ...resto } = args as z.infer<E> & { confirmar: boolean };
-      const preparado = await def.preparar(resto as z.infer<E>);
+      const preparado = await def.preparar(resto as z.infer<E>, ctx);
       if (!preparado.ok) throw new ErrorHerramienta(preparado.error);
 
       if (!confirmar) {
         return { vistaPrevia: preparado.valor, aviso: AVISO_VISTA_PREVIA };
       }
 
-      const aplicado = await def.aplicar(preparado.valor);
+      const aplicado = await def.aplicar(preparado.valor, ctx);
       if (!aplicado.ok) throw new ErrorHerramienta(aplicado.error);
 
       revalidatePath("/", "layout");

@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
+import { whereEdificio, whereUnidad, type ContextoGrupo, type PropertyScope } from "./grupo";
 import { rentaVigente, type Currency, type RentTerms } from "./domain";
 import { currentPeriod, type Period } from "./period";
-import type { PropertyScope } from "./queries";
 
 const textoOpcional = z
   .string()
@@ -33,14 +33,17 @@ export type UnitInput = z.infer<typeof unitSchema>;
 
 export type UnitResult = { ok: true } | { ok: false; error: string; field?: "label" };
 
-export function listUnits(propertyId: string) {
-  return db.unit.findMany({ where: { propertyId }, orderBy: { label: "asc" } });
+export function listUnits(ctx: ContextoGrupo, propertyId: string) {
+  return db.unit.findMany({
+    where: whereUnidad(ctx, { propertyId }),
+    orderBy: { label: "asc" },
+  });
 }
 
 /** La unidad con sus contratos (el mas reciente primero) y sus ultimos pagos; null si no es de ese edificio. */
-export async function getUnitDetail(propertyId: string, unitId: string) {
+export async function getUnitDetail(ctx: ContextoGrupo, propertyId: string, unitId: string) {
   const unit = await db.unit.findFirst({
-    where: { id: unitId, propertyId },
+    where: { id: unitId, ...whereUnidad(ctx, { propertyId }) },
     include: {
       property: { select: { id: true, name: true } },
       leases: {
@@ -118,9 +121,9 @@ export function ocupacionDe(leases: ContratoOcupacion[], hoy: Period = currentPe
 }
 
 /** Unidades del edificio en orden natural (2, 10, 101) con su ocupacion derivada de los contratos. */
-export async function listUnitsWithOccupancy({ propertyId }: PropertyScope) {
+export async function listUnitsWithOccupancy(ctx: ContextoGrupo, scope: PropertyScope) {
   const units = await db.unit.findMany({
-    where: { propertyId },
+    where: whereUnidad(ctx, scope),
     include: { leases: { include: { tenant: { select: { fullName: true } }, rentChanges: true } } },
   });
   return units
@@ -128,24 +131,41 @@ export async function listUnitsWithOccupancy({ propertyId }: PropertyScope) {
     .sort((a, b) => a.label.localeCompare(b.label, "es", { numeric: true }));
 }
 
-export function createUnit(propertyId: string, data: UnitInput): Promise<UnitResult> {
-  return saveUnit(() => db.unit.create({ data: { propertyId, ...data } }));
+export function createUnit(
+  ctx: ContextoGrupo,
+  propertyId: string,
+  data: UnitInput,
+): Promise<UnitResult> {
+  return saveUnit(async () => {
+    const edificio = await db.property.findFirst({
+      where: whereEdificio(ctx, { propertyId }),
+      select: { id: true },
+    });
+    if (!edificio) return EDIFICIO_NO_EXISTE;
+
+    await db.unit.create({ data: { propertyId: edificio.id, ...data } });
+    return { ok: true };
+  });
 }
 
-export function updateUnit(id: string, data: UnitInput): Promise<UnitResult> {
-  return saveUnit(() => db.unit.update({ where: { id }, data }));
+export function updateUnit(ctx: ContextoGrupo, id: string, data: UnitInput): Promise<UnitResult> {
+  return saveUnit(async () => {
+    const { count } = await db.unit.updateMany({ where: { id, ...whereUnidad(ctx) }, data });
+    return count > 0 ? { ok: true } : UNIDAD_NO_EXISTE;
+  });
 }
 
-export async function deleteUnit(id: string): Promise<UnitResult> {
-  const { count } = await db.unit.deleteMany({ where: { id, leases: { none: {} } } });
+export async function deleteUnit(ctx: ContextoGrupo, id: string): Promise<UnitResult> {
+  const alcance = { id, ...whereUnidad(ctx) };
+  const { count } = await db.unit.deleteMany({ where: { AND: [alcance, { leases: { none: {} } }] } });
   if (count > 0) return { ok: true };
 
-  const exists = await db.unit.findUnique({ where: { id }, select: { id: true } });
-  return {
-    ok: false,
-    error: exists ? "No se puede eliminar: la unidad tiene contratos" : "La unidad no existe",
-  };
+  const exists = await db.unit.findFirst({ where: alcance, select: { id: true } });
+  return exists ? { ok: false, error: "No se puede eliminar: la unidad tiene contratos" } : UNIDAD_NO_EXISTE;
 }
+
+const EDIFICIO_NO_EXISTE: UnitResult = { ok: false, error: "El edificio no existe" };
+const UNIDAD_NO_EXISTE: UnitResult = { ok: false, error: "La unidad no existe" };
 
 const SAVE_ERRORS: Partial<Record<string, Extract<UnitResult, { ok: false }>>> = {
   P2002: {
@@ -154,13 +174,11 @@ const SAVE_ERRORS: Partial<Record<string, Extract<UnitResult, { ok: false }>>> =
     error: "Ya existe una unidad con ese nombre en este edificio",
   },
   P2003: { ok: false, error: "El edificio no existe" },
-  P2025: { ok: false, error: "La unidad no existe" },
 };
 
-async function saveUnit(write: () => Promise<unknown>): Promise<UnitResult> {
+async function saveUnit(write: () => Promise<UnitResult>): Promise<UnitResult> {
   try {
-    await write();
-    return { ok: true };
+    return await write();
   } catch (error) {
     const code = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : "";
     const failure = SAVE_ERRORS[code];

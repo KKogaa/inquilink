@@ -34,14 +34,28 @@ Lee el README para el modelo de datos y los scripts.
 - **El estado de cobranza se deriva de los pagos**, no se guarda en la base.
 - **UI en espanol** (es-PE); el codigo, los nombres y los comentarios tambien en espanol,
   sin tildes en identificadores.
+- **Aislamiento por grupo.** Cada cuenta pertenece a un `Grupo` (`Membresia`, `Usuario.grupoActivoId`);
+  `Property.grupoId` ata los edificios a su grupo y todo lo demas cuelga del edificio.
+  `await requireGrupo()` devuelve un `ContextoGrupo` (`src/lib/grupo.ts`) y ese contexto se pasa
+  **como primer parametro** a toda funcion de `src/lib/` que consulte `db`. Las lecturas por id usan
+  `findFirst({ where: { id, ...whereX(ctx) } })`; las escrituras, `updateMany`/`deleteMany` acotados
+  por grupo (`count === 0` es "no existe"); crear bajo un padre resuelve primero el padre dentro
+  del grupo. Un id ajeno y uno inexistente responden igual. Solo la capa de datos (`src/lib/*.ts`,
+  seed, scripts) importa `db`. La regla de filas sin grupo (`grupoId IS NULL`, solo cuentas de
+  `INQUILINK_ALLOWED_EMAILS`) vive unicamente en `filtroGrupo()`. Toda funcion nueva con `db` necesita un
+  caso en `CASOS_AISLAMIENTO` (`src/lib/__tests__/aislamiento/`); `estatico.test.ts` lo exige.
+- **Migraciones solo aditivas.** Nunca reconstruyas ni borres una tabla referenciada (`DROP TABLE`
+  dispara `ON DELETE CASCADE` en Turso): solo `CREATE TABLE`, `ADD COLUMN` nulable e indices.
+  Genera con `prisma migrate dev --create-only`, edita a mano y comprueba que no haya deriva
+  (`prisma migrate diff`). `migraciones-seguras.test.ts` lo vigila.
 - **Mutaciones via Server Actions** en `src/app/actions.ts`, validadas con Zod y cerrando con
-  `revalidatePath`. **Toda action nueva empieza con `await requireOwner()`** (`src/lib/auth.ts`):
+  `revalidatePath`. **Toda action nueva empieza con `await requireGrupo()`** (`src/lib/auth.ts`):
   el proxy no basta, las actions son alcanzables por POST directo.
 - **Auth con Clerk Core 3**: no existen `<SignedIn>` / `<SignedOut>` / `<Protect>`, se usa
   `<Show when="signed-in">`. El middleware vive en `src/proxy.ts` (Next 16 renombro
   `middleware.ts` a `proxy.ts`) y **no protege por ruta**: `createRouteMatcher` esta obsoleto.
-- **Cada pagina nueva empieza con `await requireOwner()`**, igual que las actions. Sin eso la
-  pagina queda publica. No envuelvas `requireOwner()` en un catch generico: la redireccion a
+- **Cada pagina nueva empieza con `await requireGrupo()`**, igual que las actions. Sin eso la
+  pagina queda publica. No envuelvas `requireGrupo()` en un catch generico: la redireccion a
   `/sign-in` viaja como excepcion. Ataja solo `UnauthorizedError`.
 - Despues de tocar `prisma/schema.prisma`: `pnpm run db:migrate` y `pnpm run db:generate`.
 - Antes de dar por terminado un cambio: `pnpm run typecheck && pnpm run test && pnpm run lint`.

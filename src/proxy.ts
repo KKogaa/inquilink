@@ -4,7 +4,7 @@ import { clerkMiddleware } from "@clerk/nextjs/server";
  * Solo adjunta el contexto de Clerk a cada request. No decide quien entra:
  * Clerk desaconseja proteger por patron de ruta (`createRouteMatcher` quedo obsoleto)
  * porque el patron puede desalinearse de como Next resuelve las rutas y dejar
- * recursos expuestos. Cada pagina y cada Server Action llama a `requireOwner()`.
+ * recursos expuestos. Cada pagina y cada Server Action llama a `requireGrupo()`.
  */
 export default clerkMiddleware();
 

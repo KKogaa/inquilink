@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
 import { movimientoGarantiaSchema, guardarMovimientoGarantia, prepararMovimientoGarantia } from "@/lib/garantia";
 import { guardarPago, pagoSchema, prepararPago } from "@/lib/pagos";
 import { parsePeriodKey } from "@/lib/period";
@@ -12,7 +12,7 @@ export type ActionResult = { ok: true } | { ok: false; error: string };
 
 export async function registerPayment(formData: FormData): Promise<ActionResult> {
   try {
-    await requireOwner();
+    await requireGrupo();
   } catch (error) {
     // La falta de sesion la resuelve auth.protect(); esto es solo la lista blanca.
     if (error instanceof UnauthorizedError) return { ok: false, error: error.message };
@@ -34,7 +34,7 @@ export async function registerPayment(formData: FormData): Promise<ActionResult>
 
 /** Invocada directamente desde un <form>, por eso no devuelve valor. */
 export async function generateChargesForPeriod(formData: FormData): Promise<void> {
-  await requireOwner();
+  await requireGrupo();
 
   const period = parsePeriodKey(String(formData.get("period") ?? ""));
   if (!period) return;
@@ -52,7 +52,7 @@ export async function generateChargesForPeriod(formData: FormData): Promise<void
  */
 export async function registerDepositMovement(formData: FormData): Promise<ActionResult> {
   try {
-    await requireOwner();
+    await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return { ok: false, error: error.message };
     throw error;
@@ -77,7 +77,7 @@ export async function registerDepositMovement(formData: FormData): Promise<Actio
  */
 export async function registerMoveOut(formData: FormData): Promise<ActionResult> {
   try {
-    await requireOwner();
+    await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return { ok: false, error: error.message };
     throw error;

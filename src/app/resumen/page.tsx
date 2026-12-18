@@ -1,8 +1,8 @@
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
 
 export default async function ResumenPage() {
   try {
-    await requireOwner();
+    await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return <p>Esta cuenta no tiene acceso a Inquilink.</p>;
     throw error;

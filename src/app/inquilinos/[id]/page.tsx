@@ -21,11 +21,11 @@ import { getTenantHistory, paymentBehavior, totalsByCurrency, type PaymentBehavi
 import { formatMoney } from "@/lib/money";
 import { formatDate, formatPeriod } from "@/lib/period";
 import { currentRentCents } from "@/lib/renta-cambio";
-import { accessDenied } from "../acceso";
+import { contextoOAcceso } from "../acceso";
 
 export default async function TenantHistoryPage({ params }: PageProps<"/inquilinos/[id]">) {
-  const denied = await accessDenied();
-  if (denied) return denied;
+  const acceso = await contextoOAcceso();
+  if ("denegado" in acceso) return acceso.denegado;
 
   const { id } = await params;
   const history = await getTenantHistory(id);

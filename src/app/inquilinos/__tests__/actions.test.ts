@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  requireOwner: vi.fn(),
+  requireGrupo: vi.fn(),
   createTenant: vi.fn(),
   updateTenant: vi.fn(),
   deleteTenant: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({
-  requireOwner: mocks.requireOwner,
+  requireGrupo: mocks.requireGrupo,
   UnauthorizedError: class extends Error {},
 }));
 vi.mock("@/lib/tenants", () => ({
@@ -24,7 +24,7 @@ describe("acciones de inquilinos", () => {
   it.each([createTenantAction, updateTenantAction, deleteTenantAction])(
     "no escribe sin acceso",
     async (action) => {
-      mocks.requireOwner.mockRejectedValueOnce(new UnauthorizedError("No autorizado"));
+      mocks.requireGrupo.mockRejectedValueOnce(new UnauthorizedError("No autorizado"));
 
       expect((await action(null, new FormData()))?.error).toBe("No autorizado");
       expect(mocks.createTenant).not.toHaveBeenCalled();

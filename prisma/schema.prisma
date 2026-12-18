@@ -14,6 +14,38 @@ datasource db {
   provider = "sqlite"
 }
 
+/// Espacio privado: edificios, inquilinos, contratos y SUNAT de un grupo de personas.
+model Grupo {
+  id         String      @id @default(cuid())
+  nombre     String
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  membresias Membresia[]
+  properties Property[]
+}
+
+/// Pertenencia de una cuenta de Clerk (userId) a un grupo, con su rol.
+model Membresia {
+  id        String   @id @default(cuid())
+  userId    String // Clerk user id
+  grupoId   String
+  rol       String   @default("OWNER") // OWNER | COLABORADOR (limites del colaborador: #91)
+  createdAt DateTime @default(now())
+  grupo     Grupo    @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, grupoId])
+  @@index([grupoId])
+}
+
+/// Preferencias de la cuenta guardadas en el servidor; web y MCP leen el mismo grupo activo.
+/// Sin FK a proposito: el grupo activo se valida contra Membresia en cada peticion.
+model Usuario {
+  id            String   @id // Clerk user id
+  grupoActivoId String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
 /// Edificio o casa que agrupa una o varias unidades.
 model Property {
   id        String   @id @default(cuid())
@@ -25,9 +57,15 @@ model Property {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Nulo solo en filas anteriores a los grupos; la app nunca escribe NULL (ver filtroGrupo).
+  grupoId String?
+  grupo   Grupo?  @relation(fields: [grupoId], references: [id], onDelete: Restrict)
+
   units      Unit[]
   tenants    Tenant[]
   sunatPagos SunatPago[]
+
+  @@index([grupoId])
 }
 
 /// Departamento o espacio arrendable dentro de una propiedad.

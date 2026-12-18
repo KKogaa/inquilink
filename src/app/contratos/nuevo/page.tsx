@@ -1,10 +1,10 @@
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
 import { getLeaseFormOptions } from "@/lib/contratos";
 import { LeaseForm } from "./lease-form";
 
 export default async function NewLeasePage() {
   try {
-    await requireOwner();
+    await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return <p className="text-sm">{error.message}</p>;
     throw error;

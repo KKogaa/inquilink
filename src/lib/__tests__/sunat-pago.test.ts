@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/auth", () => ({ requireOwner: vi.fn() }));
+vi.mock("@/lib/auth", () => ({ requireGrupo: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const carpeta = mkdtempSync(join(tmpdir(), "inquilink-"));

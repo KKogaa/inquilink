@@ -5,7 +5,7 @@ import { registrarHerramientas } from "@/lib/mcp/registro";
 
 /**
  * Sin `clerkInstrumentServer`: agrega una herramienta `submit_feedback` que no queremos.
- * El proxy no protege por ruta; la puerta es el token (aqui) y `requireOwnerMcp` (por herramienta).
+ * El proxy no protege por ruta; la puerta es el token (aqui) y `requireGrupoMcp` (por herramienta).
  */
 const handler = createMcpHandler(registrarHerramientas);
 const autenticado = clerkInstrumentHandler(handler, opcionesAuthMcp);

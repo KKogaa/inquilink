@@ -1,20 +1,22 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { NoAccess } from "@/components/no-access";
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
+import type { ContextoGrupo } from "@/lib/grupo";
 import { getBuilding } from "@/lib/edificios";
 import { BuildingForm, DeleteBuildingForm } from "../building-forms";
 import { UnitSection } from "./unidades/unit-section";
 
 export default async function BuildingPage({ params }: PageProps<"/edificios/[id]">) {
+  let ctx: ContextoGrupo;
   try {
-    await requireOwner();
+    ctx = await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return <NoAccess />;
     throw error;
   }
   const { id } = await params;
-  const building = await getBuilding(id);
+  const building = await getBuilding(ctx, id);
   if (!building) notFound();
 
   return (
@@ -42,7 +44,7 @@ export default async function BuildingPage({ params }: PageProps<"/edificios/[id
         />
       </section>
 
-      <UnitSection propertyId={building.id} />
+      <UnitSection ctx={ctx} propertyId={building.id} />
 
       <DeleteBuildingForm id={building.id} />
     </div>
