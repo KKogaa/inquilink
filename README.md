@@ -51,6 +51,63 @@ Como esta armado:
 - Los datos no estan asociados a un usuario: cualquier cuenta permitida ve todo. Si algun dia
   entra mas de un propietario, hay que agregar `ownerId` a `Property` y filtrar por el.
 
+## Servidor MCP (Claude)
+
+Inquilink expone un servidor MCP remoto en `https://<tu-dominio>/mcp` (HTTP, OAuth 2.1 con Clerk).
+Solo funciona en produccion y en local: los previews anuncian la URL de produccion
+(`VERCEL_PROJECT_PRODUCTION_URL`). Hoy ofrece `listar_edificios`; el resto de herramientas llega en
+las siguientes historias del epico #70.
+
+Como esta armado:
+
+- `src/app/mcp/route.ts`: `mcp-handler` envuelto con `clerkInstrumentHandler` (`@clerk/mcp-tools`).
+  Sin token valido responde 401 con `WWW-Authenticate` apuntando a
+  `/.well-known/oauth-protected-resource/mcp`; `tools/list` tampoco es publico (`discoverable: false`).
+- Cada herramienta pasa por `ejecutarHerramienta` (`src/lib/mcp/registro.ts`), que llama a
+  `requireOwnerMcp()`: lee el usuario del token, carga su correo en Clerk y aplica la misma lista
+  `INQUILINK_ALLOWED_EMAILS` que `requireOwner()`. Una cuenta fuera de la lista recibe error y no toca la base.
+- Una herramienta nueva se agrega a `HERRAMIENTAS` (`src/lib/mcp/herramientas/index.ts`) con
+  `definirLectura` o `definirEscritura`; no se registra sola ni se salta la puerta.
+
+### Puesta en marcha (una vez por instancia de Clerk)
+
+Hazlo en la instancia **Development** (para local, URL `http://localhost:3000/mcp`) y en la
+**Production** (URL `https://<dominio-de-produccion>/mcp`, el mismo host que Vercel da en
+`VERCEL_PROJECT_PRODUCTION_URL`).
+
+1. Clerk dashboard → *Agents → MCP servers → Add MCP server* con la URL exacta del `/mcp`.
+   Alternativa con Clerk CLI >= 4.5: `clerk agents mcp configure <url> [--instance prod]` y luego
+   `clerk agents mcp check <url>`.
+2. Activa *Allow public clients* (CIMD: Claude Code y claude.ai se registran solos).
+3. *OAuth applications → Settings*:
+   - *Include Audience*: activado (el servidor rechaza tokens de otra audiencia).
+   - *Refresh token grace period*: 30 s.
+   - *Publish DCR support*: desactivado; actívalo solo si claude.ai no logra conectarse sin el.
+   - *Consent screen*: activado.
+   - Scopes por defecto con `profile` y `email`.
+   - Formato del access token: *opaque* (la revocacion es inmediata).
+4. Deja *Sign-up mode* en *Restricted* (ver "Autenticacion").
+5. Vercel: no hay variables nuevas. Confirma que *Automatically expose System Environment Variables*
+   este activado y que `INQUILINK_ALLOWED_EMAILS` este definida en Production. Si esta vacia,
+   cualquier cuenta que pueda iniciar sesion en Clerk tendria acceso completo por MCP.
+6. Si cambias el dominio de produccion en Vercel, `VERCEL_PROJECT_PRODUCTION_URL` cambia y hay que
+   repetir el paso 1 con la URL nueva (y volver a conectar los clientes).
+7. Hasta completar el paso 1 en produccion, `/mcp` responde 401 a todos: desplegar es seguro.
+
+### Conectar
+
+- claude.ai: *Settings → Connectors → Add custom connector* → `https://<dominio-de-produccion>/mcp`.
+- Claude Code: `claude mcp add --transport http inquilink https://<dominio-de-produccion>/mcp` y
+  luego `/mcp` para iniciar sesion con Clerk. En local: `claude mcp add --transport http inquilink-local http://localhost:3000/mcp`.
+
+Prueba rapida sin token (debe dar 401 con `WWW-Authenticate`):
+
+```bash
+curl -si -X POST localhost:3000/mcp -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
 ## CSV anual de pagos
 
 En `/resumen`, "Descargar CSV" baja los pagos recibidos en el año elegido (`/resumen/csv?anio=2026`):
@@ -177,6 +234,8 @@ src/app/actions.ts       Server Actions (pagos, cargos, garantia, salida del inq
 src/app/contratos        alta (/contratos/nuevo), detalle (/contratos/[id]) y correccion (/contratos/[id]/editar)
 src/app/sign-in          pantalla de acceso de Clerk
 src/lib/auth.ts          requireOwner(): sesion + lista blanca de correos
+src/lib/mcp/             servidor MCP: requireOwnerMcp, registro de herramientas, config
+src/app/mcp              endpoint /mcp (y .well-known/ con los metadatos OAuth)
 src/lib/db.ts            Prisma Client (singleton para dev)
 src/lib/domain.ts        tipos, opciones validas, estado de cobranza y reglas de la garantia
 src/lib/money.ts         centimos y formato es-PE
