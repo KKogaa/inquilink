@@ -432,6 +432,14 @@ export const CASOS_AISLAMIENTO: Record<string, Caso> = {
     exito: (r, { a }) => contiene(r, a.ids.pago),
     igualAlDesconocido: true,
   },
+  "queries.ts#contarCargosPorGenerar": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/queries")).contarCargosPorGenerar(ctx, { year: 2026, month: 2 }, { propertyId: ids.edificio });
+    },
+    rechazo: (r) => r === 0,
+    exito: (r) => r === 1,
+    igualAlDesconocido: true,
+  },
   "queries.ts#generateRentCharges": {
     async ejecutar(ctx, ids) {
       return (await import("@/lib/queries")).generateRentCharges(ctx, { year: 2026, month: 2 }, { propertyId: ids.edificio });
