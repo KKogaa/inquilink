@@ -304,9 +304,9 @@ export const CASOS_AISLAMIENTO: Record<string, Caso> = {
       return (await import("@/lib/pagos")).guardarPago(ctx, {
         leaseId: ids.contrato,
         chargeId: ids.cargo,
-        periodYear: 2026,
-        periodMonth: 1,
-        paidAt: "2026-01-03",
+        periodYear: 2025,
+        periodMonth: 12,
+        paidAt: "2025-12-03",
         amountCents: 100,
         currency: "PEN",
         method: "CASH",

@@ -9,7 +9,6 @@ import {
   parsear,
   primerParametroEsContexto,
 } from "./helpers/analisis";
-import pendientes85 from "./pendientes/85.json";
 import pendientes86 from "./pendientes/86.json";
 
 /** Los unicos archivos que pueden importar el cliente de base de datos. */
@@ -21,7 +20,7 @@ const EXENTAS: Record<string, string> = {
   "grupo.ts#resolverGrupo": "crea el grupo de la cuenta: aun no hay contexto del que partir",
 };
 
-const PENDIENTES = new Set([...pendientes85, ...pendientes86]);
+const PENDIENTES = new Set<string>(pendientes86);
 
 const clave = (ruta: string, nombre: string) => `${basename(ruta)}#${nombre}`;
 
@@ -68,10 +67,6 @@ describe("aislamiento por grupo: reglas estaticas", () => {
       funcionesConDb.filter((f) => !primerParametroEsContexto(f)).map((f) => clave(f.archivo, f.nombre)),
     );
     expect([...PENDIENTES].filter((k) => !sinContexto.has(k))).toEqual([]);
-  });
-
-  it("las listas 85 y 86 no se solapan", () => {
-    expect(pendientes85.filter((k) => (pendientes86 as string[]).includes(k))).toEqual([]);
   });
 
   const SIN_SESION = [/\/sign-(in|up)\//, /\.well-known/, /^src\/app\/mcp\//];
