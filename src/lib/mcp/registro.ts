@@ -28,12 +28,12 @@ export function aTexto(resultado: unknown): string {
       parcial: texto.slice(0, largo),
     });
   let largo = MAX_CARACTERES_SALIDA - 200;
-  let salida = armar(largo);
-  while (salida.length > MAX_CARACTERES_SALIDA) {
+  for (let intento = 0; intento < 60; intento++) {
+    const salida = armar(largo);
+    if (salida.length <= MAX_CARACTERES_SALIDA) return salida;
     largo = Math.floor(largo * 0.9);
-    salida = armar(largo);
   }
-  return salida;
+  return armar(0);
 }
 
 function mensajeZod(e: ZodError): string {

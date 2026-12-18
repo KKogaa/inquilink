@@ -90,7 +90,9 @@ Hazlo en la instancia **Development** (para local, URL `http://localhost:3000/mc
 5. Vercel: no hay variables nuevas. Confirma que *Automatically expose System Environment Variables*
    este activado y que `INQUILINK_ALLOWED_EMAILS` este definida en Production. Si esta vacia,
    cualquier cuenta que pueda iniciar sesion en Clerk tendria acceso completo por MCP.
-6. Hasta completar el paso 1 en produccion, `/mcp` responde 401 a todos: desplegar es seguro.
+6. Si cambias el dominio de produccion en Vercel, `VERCEL_PROJECT_PRODUCTION_URL` cambia y hay que
+   repetir el paso 1 con la URL nueva (y volver a conectar los clientes).
+7. Hasta completar el paso 1 en produccion, `/mcp` responde 401 a todos: desplegar es seguro.
 
 ### Conectar
 
