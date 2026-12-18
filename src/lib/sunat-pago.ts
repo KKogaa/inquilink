@@ -2,7 +2,7 @@ import { z } from "zod";
 import { db } from "./db";
 import { CURRENCIES, currencySchema, type Currency } from "./domain";
 import { tryParseAmountToCents } from "./money";
-import { parsePeriodKey, type Period } from "./period";
+import { addMonths, parsePeriodKey, type Period } from "./period";
 import { fechaVencimiento1683 } from "./sunat-vencimiento";
 
 export type EstadoMes1683 = "pagado" | "pendiente" | "vencido" | "sin fecha";
@@ -33,7 +33,7 @@ export const pagoSunatSchema = z.object({
   currency: currencySchema,
   amountCents: montoSchema,
   paidAt: z.iso.date("Fecha de pago invalida").transform((value) => new Date(value)),
-  numeroOrden: z.string().trim().min(1, "Ingresa el numero de orden o recibo"),
+  numeroOrden: z.string().trim().min(1, "Ingresa el numero de orden de tu constancia"),
 });
 
 export type PagoSunatInput = z.infer<typeof pagoSunatSchema>;
@@ -81,6 +81,34 @@ export function getPagos1683(year: number, month: number) {
 
 export function hoyEnLima(ahora: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(ahora);
+}
+
+/** El mes cuyo 1683 vence ahora: el anterior al mes actual en Lima. */
+export function periodoAPagar(ahora: Date): Period {
+  const [year, month] = hoyEnLima(ahora).split("-").map(Number);
+  return addMonths({ year, month }, -1);
+}
+
+/** Dias de hoy (Lima) hasta el vencimiento; negativo si ya vencio. */
+export function diasParaVencer(dueDate: Date, ahora: Date): number {
+  const dia = (iso: string) => Date.parse(iso.slice(0, 10)) / 86_400_000;
+  return dia(dueDate.toISOString()) - dia(hoyEnLima(ahora));
+}
+
+export type EstadoTarjeta =
+  | { tipo: "pendiente" }
+  | { tipo: "parcial"; pagadoCents: number }
+  | { tipo: "pagado"; fecha: Date };
+
+/** Estado de una moneda en la tarjeta mensual: pagado solo si lo pagado cubre el estimado. */
+export function estadoTarjeta(
+  estimadoCents: number,
+  pagos: { amountCents: number; paidAt: Date }[],
+): EstadoTarjeta {
+  if (pagos.length === 0) return { tipo: "pendiente" };
+  const pagadoCents = sumarCents(pagos);
+  if (pagadoCents < estimadoCents) return { tipo: "parcial", pagadoCents };
+  return { tipo: "pagado", fecha: pagos[pagos.length - 1].paidAt };
 }
 
 export function estadoSinPago(dueDate: Date | null, ahora: Date): EstadoMes1683 {
