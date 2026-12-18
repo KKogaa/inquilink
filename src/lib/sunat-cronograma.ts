@@ -35,6 +35,20 @@ export function cronogramaPublicado(year: number): boolean {
   return year in CRONOGRAMA_1683;
 }
 
+export type VencimientoDelMes = { month: number; calculada: Date | null; manual: Date | null };
+
+export function vencimientosDelAnio(
+  ruc: string | null,
+  year: number,
+  manuales: ReadonlyMap<number, Date>,
+): VencimientoDelMes[] {
+  return Array.from({ length: 12 }, (_, i) => ({
+    month: i + 1,
+    calculada: ruc ? fechaCronograma1683(ruc, year, i + 1) : null,
+    manual: manuales.get(i + 1) ?? null,
+  }));
+}
+
 export function fechaCronograma1683(ruc: string, year: number, month: number): Date | null {
   const grupo = grupoRuc(ruc);
   const fila = CRONOGRAMA_1683[year]?.[month - 1];

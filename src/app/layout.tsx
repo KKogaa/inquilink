@@ -46,8 +46,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               </Show>
               <Link href="/resumen" className="text-sm">Resumen anual</Link>
               <Link href="/sunat" className="text-sm">SUNAT</Link>
-              <Link href="/sunat/anual" className="text-sm">SUNAT anual</Link>
-              <Link href="/sunat/configuracion" className="text-sm hover:underline">Config. SUNAT</Link>
               <Link href="/contratos/nuevo" className="text-sm">Nuevo contrato</Link>
               <div className="flex flex-wrap items-center gap-3 lg:ml-auto lg:flex-nowrap">
                 <Show when="signed-in">

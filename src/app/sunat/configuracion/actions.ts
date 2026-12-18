@@ -18,6 +18,7 @@ export async function saveRuc(
 
   await guardarRuc(ctx, ruc.data);
   revalidatePath("/sunat/configuracion");
+  revalidatePath("/sunat");
   return { ok: true };
 }
 
@@ -42,5 +43,6 @@ export async function saveVencimientos(
     fechas.map(({ month, fecha }) => ({ month, dueDate: fecha.data ?? null })),
   );
   revalidatePath("/sunat/configuracion");
+  revalidatePath("/sunat");
   return { ok: true };
 }
