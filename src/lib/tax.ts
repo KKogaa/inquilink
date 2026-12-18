@@ -173,6 +173,32 @@ export type RentaContrato = {
 
 export type RentaContratosMoneda = { currency: Currency; contratos: RentaContrato[] };
 
+function filaContrato(grupo: PagoDelMes[], currency: Currency): RentaContrato {
+  const { tenant, unit } = grupo[0].lease;
+  const baseCents = grupo.reduce((sum, pago) => sum + pago.amountCents, 0);
+  return {
+    leaseId: grupo[0].leaseId,
+    tenantName: tenant.fullName,
+    docType: tenant.docType,
+    docNumber: tenant.docNumber,
+    propertyName: unit.property.name,
+    unitLabel: unit.label,
+    baseCents,
+    estimadoCents: estimadoTotalCents(baseCents, currency),
+  };
+}
+
+function contratosDeMoneda(pagos: PagoDelMes[], currency: Currency): RentaContrato[] {
+  return [...Map.groupBy(pagos, (pago) => pago.leaseId).values()]
+    .map((grupo) => filaContrato(grupo, currency))
+    .filter((contrato) => contrato.baseCents > 0)
+    .sort(
+      (a, b) =>
+        a.propertyName.localeCompare(b.propertyName, "es") ||
+        a.unitLabel.localeCompare(b.unitLabel, "es", { numeric: true }),
+    );
+}
+
 /**
  * Datos para llenar cada 1683: una fila por contrato que cobro alquiler en el mes, separadas por
  * moneda (nunca se suman entre monedas). El estimado de cada fila sigue la regla del total:
@@ -187,28 +213,7 @@ export async function rentaPorContratoMes(
   const pagos = (await pagosDelMes(ctx, year, month, scope)).filter(esAlquiler);
   const porMoneda = Map.groupBy(pagos, (pago) => pago.currency as Currency);
 
-  return CURRENCIES.filter((currency) => porMoneda.has(currency)).map((currency) => {
-    const contratos = [...Map.groupBy(porMoneda.get(currency) ?? [], (pago) => pago.leaseId).values()]
-      .map((grupo): RentaContrato => {
-        const { tenant, unit } = grupo[0].lease;
-        const baseCents = grupo.reduce((sum, pago) => sum + pago.amountCents, 0);
-        return {
-          leaseId: grupo[0].leaseId,
-          tenantName: tenant.fullName,
-          docType: tenant.docType,
-          docNumber: tenant.docNumber,
-          propertyName: unit.property.name,
-          unitLabel: unit.label,
-          baseCents,
-          estimadoCents: estimadoTotalCents(baseCents, currency),
-        };
-      })
-      .filter((contrato) => contrato.baseCents > 0)
-      .sort(
-        (a, b) =>
-          a.propertyName.localeCompare(b.propertyName, "es") ||
-          a.unitLabel.localeCompare(b.unitLabel, "es", { numeric: true }),
-      );
-    return { currency, contratos };
-  }).filter(({ contratos }) => contratos.length > 0);
+  return CURRENCIES.filter((currency) => porMoneda.has(currency))
+    .map((currency) => ({ currency, contratos: contratosDeMoneda(porMoneda.get(currency) ?? [], currency) }))
+    .filter(({ contratos }) => contratos.length > 0);
 }
