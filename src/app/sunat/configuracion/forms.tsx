@@ -2,7 +2,6 @@
 
 import { useActionState } from "react";
 import { formatPeriod } from "@/lib/period";
-import { MESES_DEL_ANIO, textoVencimiento } from "@/lib/sunat-calendario";
 import { saveRuc, saveVencimientos, type ResultadoConfiguracion } from "./actions";
 
 const FIELD =
@@ -42,30 +41,21 @@ export function RucForm({ ruc }: { ruc: string | null }) {
 
 export function VencimientosForm({
   anio,
-  fechas,
-  tieneRuc = false,
+  meses,
 }: {
   anio: number;
-  fechas: Partial<Record<number, Date>>;
-  tieneRuc?: boolean;
+  meses: { month: number; manual: string; calculada: string }[];
 }) {
   const [estado, formAction, pending] = useActionState(saveVencimientos, null);
 
   return (
     <form action={formAction} className="flex flex-col gap-3">
       <input type="hidden" name="anio" value={anio} />
-      {MESES_DEL_ANIO.map((month) => (
+      {meses.map(({ month, manual, calculada }) => (
         <label key={month} className="flex flex-wrap items-center gap-3 text-sm">
           <span className="w-40 capitalize">{formatPeriod({ year: anio, month })}</span>
-          <input
-            type="date"
-            name={`mes-${month}`}
-            defaultValue={fechas[month]?.toISOString().slice(0, 10) ?? ""}
-            className={FIELD}
-          />
-          <span className="text-black/60 dark:text-white/60">
-            {textoVencimiento(fechas[month] ?? null, { year: anio, tieneRuc })}
-          </span>
+          <input type="date" name={`mes-${month}`} defaultValue={manual} className={FIELD} />
+          <span className="text-black/60 dark:text-white/60">calculada: {calculada}</span>
         </label>
       ))}
       <div className="flex items-center gap-3">
