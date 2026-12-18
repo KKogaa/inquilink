@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { db } from "./db";
-import { whereContrato, whereEdificio, type ContextoGrupo } from "./grupo";
+import { whereContrato, whereEdificio, type ContextoGrupo, type PropertyScope } from "./grupo";
 import { currencySchema, paymentMethodSchema } from "./domain";
 import { parseAmountToCents } from "./money";
 
@@ -68,6 +68,40 @@ export async function getLeaseFormOptions(ctx: ContextoGrupo) {
       tenants: { orderBy: { fullName: "asc" }, select: { id: true, fullName: true } },
     },
   });
+}
+
+export const ESTADOS_CONTRATO_MCP = ["ACTIVE", "ENDED", "PENDING"] as const;
+
+/** Una pagina de contratos (mas recientes primero) y el total del filtro, para la herramienta MCP. */
+export async function listarContratos(
+  ctx: ContextoGrupo,
+  {
+    scope = {},
+    estado,
+    limite,
+    desplazamiento,
+  }: {
+    scope?: PropertyScope;
+    estado?: (typeof ESTADOS_CONTRATO_MCP)[number];
+    limite: number;
+    desplazamiento: number;
+  },
+) {
+  const where = { ...whereContrato(ctx, scope), ...(estado ? { status: estado } : {}) };
+  const [filas, total] = await Promise.all([
+    db.lease.findMany({
+      where,
+      orderBy: [{ startDate: "desc" }, { id: "asc" }],
+      skip: desplazamiento,
+      take: limite,
+      include: {
+        unit: { select: { label: true, property: { select: { id: true, name: true } } } },
+        tenant: { select: { id: true, fullName: true } },
+      },
+    }),
+    db.lease.count({ where }),
+  ]);
+  return { filas, total };
 }
 
 export async function getLeaseDetail(ctx: ContextoGrupo, id: string) {
