@@ -107,15 +107,8 @@ export async function getRecentPayments(
   });
 }
 
-/**
- * Crea el cargo de alquiler del periodo para cada contrato activo vigente.
- * Es idempotente: el unico [leaseId, type, periodo] evita duplicados.
- */
-export async function generateRentCharges(
-  ctx: ContextoGrupo,
-  period: Period,
-  scope: PropertyScope = {},
-): Promise<number> {
+/** Contratos activos vigentes en el periodo que aun no tienen su cargo de alquiler. */
+async function contratosSinCargoDeAlquiler(ctx: ContextoGrupo, period: Period, scope: PropertyScope) {
   const periodStart = new Date(Date.UTC(period.year, period.month - 1, 1));
   const periodEnd = new Date(Date.UTC(period.year, period.month, 0));
 
@@ -143,9 +136,30 @@ export async function generateRentCharges(
     select: { leaseId: true },
   });
   const alreadyCharged = new Set(existing.map((charge) => charge.leaseId));
-  const pending = leases.filter((lease) => !alreadyCharged.has(lease.id));
+  return leases.filter((lease) => !alreadyCharged.has(lease.id));
+}
 
+/** Cuantos cargos de alquiler crearia `generateRentCharges` para el periodo; no escribe. */
+export async function contarCargosPorGenerar(
+  ctx: ContextoGrupo,
+  period: Period,
+  scope: PropertyScope = {},
+): Promise<number> {
+  return (await contratosSinCargoDeAlquiler(ctx, period, scope)).length;
+}
+
+/**
+ * Crea el cargo de alquiler del periodo para cada contrato activo vigente.
+ * Es idempotente: el unico [leaseId, type, periodo] evita duplicados.
+ */
+export async function generateRentCharges(
+  ctx: ContextoGrupo,
+  period: Period,
+  scope: PropertyScope = {},
+): Promise<number> {
+  const pending = await contratosSinCargoDeAlquiler(ctx, period, scope);
   if (pending.length === 0) return 0;
+  const type: ChargeType = "RENT";
 
   return db.$transaction(async (tx) => {
     const charges = await tx.charge.createManyAndReturn({
