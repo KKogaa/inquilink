@@ -110,34 +110,44 @@ function daysBetween(fromDay: string, toDay: string): number {
 
 export function paymentBehavior(leases: BehaviorLease[], now: Date = new Date()): PaymentBehavior[] {
   const today = hoyEnLima(now);
-  const rows = new Map<string, { onTime: number; lateDays: number[]; row: PaymentBehavior }>();
-  const rowFor = (currency: string) => {
-    let entry = rows.get(currency);
-    if (!entry) {
-      const row: PaymentBehavior = {
-        currency: currency as Currency,
-        dueCount: 0,
-        onTimeCount: 0,
-        onTimePercent: null,
-        lateCount: 0,
-        averageDaysLate: null,
-        overdueDebtCents: 0,
-        retainedCents: 0,
-        refundedCents: 0,
-        retainedReasons: [],
-        refundedReasons: [],
-      };
-      entry = { onTime: 0, lateDays: [], row };
-      rows.set(currency, entry);
-    }
-    return entry;
-  };
+  const outcomes = leases.flatMap((lease) => chargeOutcomes(lease, today));
+  const movements = leases
+    .filter((lease) => lease.status === "ENDED")
+    .flatMap((lease) => lease.depositMovements)
+    .filter((movement) => movement.type === "RETAINED" || movement.type === "REFUNDED");
+  const currencies = [...new Set([...outcomes, ...movements].map((row) => row.currency))].sort();
 
-  for (const lease of leases) {
-    for (const charge of lease.charges) {
-      const dueDay = charge.dueDate.toISOString().slice(0, 10);
-      if (dueDay >= today) continue;
+  return currencies.map((currency) => {
+    const rent = outcomes.filter((o) => o.currency === currency && o.isRent);
+    const late = rent.filter((o) => o.daysLate > 0);
+    const kept = movements.filter((m) => m.currency === currency);
+    const retained = kept.filter((m) => m.type === "RETAINED");
+    const refunded = kept.filter((m) => m.type === "REFUNDED");
+    return {
+      currency: currency as Currency,
+      dueCount: rent.length,
+      onTimeCount: rent.length - late.length,
+      onTimePercent: rent.length > 0 ? Math.round(((rent.length - late.length) / rent.length) * 100) : null,
+      lateCount: late.length,
+      averageDaysLate:
+        late.length > 0 ? Math.round((sumDays(late) / late.length) * 10) / 10 : null,
+      overdueDebtCents: outcomes
+        .filter((o) => o.currency === currency)
+        .reduce((sum, o) => sum + o.balanceCents, 0),
+      retainedCents: sumCents(retained),
+      refundedCents: sumCents(refunded),
+      retainedReasons: reasonsOf(retained),
+      refundedReasons: reasonsOf(refunded),
+    };
+  });
+}
 
+type ChargeOutcome = { currency: string; isRent: boolean; balanceCents: number; daysLate: number };
+
+function chargeOutcomes(lease: BehaviorLease, today: string): ChargeOutcome[] {
+  return lease.charges
+    .filter((charge) => dueDay(charge) < today)
+    .map((charge) => {
       const unlinked = lease.payments.filter(
         (payment) =>
           payment.chargeId === null &&
@@ -148,43 +158,30 @@ export function paymentBehavior(leases: BehaviorLease[], now: Date = new Date())
       const payments = [...charge.payments, ...unlinked].filter(
         (payment) => payment.currency === charge.currency,
       );
-      const balance = Math.max(0, charge.amountCents - chargePaidCents({ currency: charge.currency, payments }));
-      const entry = rowFor(charge.currency);
-      entry.row.overdueDebtCents += balance;
-      if (charge.type !== "RENT") continue;
+      const balanceCents = Math.max(
+        0,
+        charge.amountCents - chargePaidCents({ currency: charge.currency, payments }),
+      );
+      const completedDay = balanceCents > 0 ? today : completionDay(charge.amountCents, payments);
+      return {
+        currency: charge.currency,
+        isRent: charge.type === "RENT",
+        balanceCents,
+        daysLate: daysBetween(dueDay(charge), completedDay),
+      };
+    });
+}
 
-      entry.row.dueCount += 1;
-      const completedDay = balance > 0 ? today : completionDay(charge.amountCents, payments);
-      const daysLate = daysBetween(dueDay, completedDay);
-      if (daysLate > 0) entry.lateDays.push(daysLate);
-      else entry.onTime += 1;
-    }
+function dueDay(charge: { dueDate: Date }): string {
+  return charge.dueDate.toISOString().slice(0, 10);
+}
 
-    if (lease.status !== "ENDED") continue;
-    for (const movement of lease.depositMovements) {
-      const entry = rowFor(movement.currency);
-      if (movement.type === "RETAINED") {
-        entry.row.retainedCents += movement.amountCents;
-        if (movement.reason) entry.row.retainedReasons.push(movement.reason);
-      }
-      if (movement.type === "REFUNDED") {
-        entry.row.refundedCents += movement.amountCents;
-        if (movement.reason) entry.row.refundedReasons.push(movement.reason);
-      }
-    }
-  }
+function sumDays(rows: { daysLate: number }[]): number {
+  return rows.reduce((sum, row) => sum + row.daysLate, 0);
+}
 
-  return [...rows.keys()].sort().map((currency) => {
-    const { onTime, lateDays, row } = rows.get(currency)!;
-    const lateTotal = lateDays.reduce((sum, days) => sum + days, 0);
-    return {
-      ...row,
-      onTimeCount: onTime,
-      lateCount: lateDays.length,
-      onTimePercent: row.dueCount > 0 ? Math.round((onTime / row.dueCount) * 100) : null,
-      averageDaysLate: lateDays.length > 0 ? Math.round((lateTotal / lateDays.length) * 10) / 10 : null,
-    };
-  });
+function reasonsOf(rows: { reason: string | null }[]): string[] {
+  return rows.flatMap((row) => (row.reason ? [row.reason] : []));
 }
 
 function completionDay(amountCents: number, payments: { amountCents: number; paidAt: Date }[]): string {
