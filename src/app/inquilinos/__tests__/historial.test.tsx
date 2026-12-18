@@ -144,6 +144,15 @@ describe("historial del inquilino", () => {
     expect(await render("ana-b")).toContain("todavia no tiene contratos");
   });
 
+  it("muestra el comportamiento de pago, con estado vacio sin cargos vencidos", async () => {
+    const html = await render("ana-a");
+    expect(html).toContain("Comportamiento de pago");
+    expect(html).toContain("Deuda vencida");
+    const empty = await render("ana-b");
+    expect(empty).toContain("Aun no hay cargos vencidos");
+    expect(empty).not.toContain("0%");
+  });
+
   it("responde 404 si el inquilino no existe", async () => {
     await expect(render("nadie")).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
   });
