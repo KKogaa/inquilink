@@ -1,3 +1,4 @@
+import type { ContextoGrupo } from "./grupo";
 import { addMonths, parsePeriodKey, type Period } from "./period";
 import { estadoMes1683, hoyEnLima, type EstadoMes1683 } from "./sunat-pago";
 import { fechaVencimiento1683 } from "./sunat-vencimiento";
@@ -22,12 +23,15 @@ function avisoDe(
   return diasRestantes <= DIAS_DE_AVISO ? { tipo: "por vencer", period, dueDate } : null;
 }
 
-export async function getAviso1683(ahora: Date = new Date()): Promise<Aviso1683 | null> {
+export async function getAviso1683(
+  ctx: ContextoGrupo,
+  ahora: Date = new Date(),
+): Promise<Aviso1683 | null> {
   const hoy = hoyEnLima(ahora);
   const period = addMonths(parsePeriodKey(hoy.slice(0, 7))!, -1);
   const [estado, dueDate] = await Promise.all([
-    estadoMes1683(period.year, period.month, ahora),
-    fechaVencimiento1683(period.year, period.month),
+    estadoMes1683(ctx, period.year, period.month, ahora),
+    fechaVencimiento1683(ctx, period.year, period.month),
   ]);
   return avisoDe(period, estado, dueDate, hoy);
 }

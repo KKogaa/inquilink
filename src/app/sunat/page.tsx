@@ -23,7 +23,7 @@ export default async function SunatPage({ searchParams }: PageProps<"/sunat">) {
 
   const properties = await getProperties(ctx);
   const selectedId = properties.find((property) => property.id === edificio)?.id;
-  const monedas = await rentaRecibidaPorMes(period.year, period.month, { propertyId: selectedId });
+  const monedas = await rentaRecibidaPorMes(ctx, period.year, period.month, { propertyId: selectedId });
 
   const filtros = [{ id: undefined, name: "Todos los edificios" }, ...properties];
 
@@ -59,7 +59,7 @@ export default async function SunatPage({ searchParams }: PageProps<"/sunat">) {
         </form>
       </section>
 
-      <TarjetaMensual period={period} />
+      <TarjetaMensual ctx={ctx} period={period} />
 
       <details className="flex flex-col gap-8">
         <summary className="cursor-pointer text-sm font-medium">Ver detalle</summary>
@@ -89,7 +89,7 @@ export default async function SunatPage({ searchParams }: PageProps<"/sunat">) {
         <Moneda key={moneda.currency} moneda={moneda} />
       ))}
 
-      <PagoSeccion period={period} />
+      <PagoSeccion ctx={ctx} period={period} />
         </div>
       </details>
     </div>

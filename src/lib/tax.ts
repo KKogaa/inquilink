@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { CURRENCIES, type Currency } from "./domain";
 import { addMonths, type Period } from "./period";
-import type { PropertyScope } from "./queries";
+import { wherePago, type ContextoGrupo, type PropertyScope } from "./grupo";
 
 /**
  * Pago mensual del arrendamiento (renta de primera categoria, Formulario 1683): 6.25% sobre la
@@ -99,6 +99,7 @@ function porEdificio(cobros: Cobro[]): RentaEdificio[] {
  * generar el cargo del mes. Los pagos contra otros cargos van en `otrosCobrosCents`.
  */
 export async function rentaRecibidaPorMes(
+  ctx: ContextoGrupo,
   year: number,
   month: number,
   scope: PropertyScope = {},
@@ -112,7 +113,7 @@ export async function rentaRecibidaPorMes(
         gte: new Date(Date.UTC(period.year, period.month - 1, 1)),
         lt: new Date(Date.UTC(next.year, next.month - 1, 1)),
       },
-      ...(scope.propertyId ? { lease: { unit: { propertyId: scope.propertyId } } } : {}),
+      ...wherePago(ctx, scope),
     },
     include: { charge: true, lease: { include: { unit: { include: { property: true } } } } },
   });

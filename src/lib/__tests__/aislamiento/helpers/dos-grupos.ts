@@ -13,7 +13,11 @@ export type Mundo = {
     pago: string;
     garantia: string;
     cambioRenta: string;
+    sunatPago: string;
+    vencimiento: string;
   };
+  /** RUC del grupo; los dos terminan en grupos distintos del cronograma. */
+  ruc: string;
   /** Texto unico del grupo: aparece en todos sus nombres, asi una fuga se encuentra buscandolo. */
   marca: string;
 };
@@ -61,8 +65,25 @@ async function sembrar(db: typeof Db, letra: "A" | "B"): Promise<Mundo> {
     data: { leaseId: contrato.id, effectiveYear: 2026, effectiveMonth: 6, rentCents: 160000 },
   });
 
+  const ruc = letra === "A" ? "20100000001" : "20100000005";
+  await db.ownerSettings.create({ data: { id: grupo.id, grupoId: grupo.id, ruc } });
+  const sunatPago = await db.sunatPago.create({
+    data: {
+      grupoId: grupo.id,
+      periodYear: 2026,
+      periodMonth: letra === "A" ? 1 : 2,
+      amountCents: letra === "A" ? 7500 : 7600,
+      paidAt: new Date("2026-03-10"),
+      numeroOrden: `ORDEN-${marca}`,
+    },
+  });
+  const vencimiento = await db.sunatVencimiento.create({
+    data: { grupoId: grupo.id, year: 2026, month: 1, dueDate: new Date(letra === "A" ? "2026-02-24" : "2026-02-25") },
+  });
+
   return {
     marca,
+    ruc,
     ctx: { userId, email: `${letra.toLowerCase()}@prueba.pe`, grupoId: grupo.id, rol: "OWNER", legado: false },
     ids: {
       grupo: grupo.id,
@@ -74,6 +95,8 @@ async function sembrar(db: typeof Db, letra: "A" | "B"): Promise<Mundo> {
       pago: pago.id,
       garantia: garantia.id,
       cambioRenta: cambioRenta.id,
+      sunatPago: sunatPago.id,
+      vencimiento: vencimiento.id,
     },
   };
 }

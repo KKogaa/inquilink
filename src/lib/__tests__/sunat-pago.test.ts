@@ -2,6 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClient } from "@libsql/client";
+import type { ContextoGrupo } from "../grupo";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth", () => ({ requireGrupo: vi.fn() }));
@@ -9,6 +10,9 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const carpeta = mkdtempSync(join(tmpdir(), "inquilink-"));
 vi.stubEnv("DATABASE_URL", `file:${join(carpeta, "test.db")}`);
+let ctx: ContextoGrupo;
+const { requireGrupo } = await import("@/lib/auth");
+const { db } = await import("@/lib/db");
 const { deletePago1683, savePago1683 } = await import("@/app/sunat/pago-actions");
 const {
   compararConEstimado,
@@ -31,6 +35,9 @@ beforeAll(async () => {
   const cliente = createClient({ url: `file:${join(carpeta, "test.db")}` });
   await cliente.executeMultiple(sql);
   cliente.close();
+  const grupo = await db.grupo.create({ data: { nombre: "Grupo de prueba" } });
+  ctx = { userId: "user_prueba", email: null, grupoId: grupo.id, rol: "OWNER", legado: false };
+  vi.mocked(requireGrupo).mockResolvedValue(ctx);
 });
 
 afterAll(() => {
@@ -106,20 +113,20 @@ describe("comparacion con el estimado", () => {
 
 describe("pago del 1683", () => {
   it("registrar, editar y eliminar actualizan el estado del mes", async () => {
-    await reemplazarVencimientos(2027, [{ month: 1, dueDate: new Date("2027-02-18") }]);
+    await reemplazarVencimientos(ctx, 2027, [{ month: 1, dueDate: new Date("2027-02-18") }]);
     const despues = new Date("2027-03-01T12:00:00Z");
 
     expect(await savePago1683(null, formulario(VALIDO))).toEqual({ ok: true });
-    expect(await estadoMes1683(2027, 1, despues)).toBe("pagado");
-    const [pago] = await getPagos1683(2027, 1);
+    expect(await estadoMes1683(ctx, 2027, 1, despues)).toBe("pagado");
+    const [pago] = await getPagos1683(ctx, 2027, 1);
     expect(pago).toMatchObject({ currency: "PEN", amountCents: 12050, numeroOrden: "000123" });
 
     await savePago1683(null, formulario({ ...VALIDO, id: pago.id, periodo: "2027-02" }));
-    expect(await estadoMes1683(2027, 1, despues)).toBe("vencido");
-    expect(await estadoMes1683(2027, 2, despues)).toBe("pagado");
+    expect(await estadoMes1683(ctx, 2027, 1, despues)).toBe("vencido");
+    expect(await estadoMes1683(ctx, 2027, 2, despues)).toBe("pagado");
 
     await deletePago1683(formulario({ id: pago.id }));
-    expect(await estadoMes1683(2027, 2, despues)).toBe("sin fecha");
+    expect(await estadoMes1683(ctx, 2027, 2, despues)).toBe("sin fecha");
   });
 
   it.each([
@@ -130,6 +137,6 @@ describe("pago del 1683", () => {
     const resultado = await savePago1683(null, formulario({ ...VALIDO, [campo]: valor }));
 
     expect(resultado).toMatchObject({ ok: false, error: expect.stringMatching(error) });
-    expect(await getPagos1683(2027, 1)).toEqual([]);
+    expect(await getPagos1683(ctx, 2027, 1)).toEqual([]);
   });
 });

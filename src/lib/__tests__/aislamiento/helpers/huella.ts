@@ -23,5 +23,10 @@ export async function huellaDeGrupo(db: typeof Db, grupoId: string): Promise<str
       },
     },
   });
-  return JSON.stringify(edificios);
+  const sunat = {
+    configuracion: await db.ownerSettings.findMany({ where: { grupoId }, orderBy: { id: "asc" } }),
+    vencimientos: await db.sunatVencimiento.findMany({ where: { grupoId }, orderBy: { id: "asc" } }),
+    pagos: await db.sunatPago.findMany({ where: { grupoId }, orderBy: { id: "asc" } }),
+  };
+  return JSON.stringify({ edificios, sunat });
 }

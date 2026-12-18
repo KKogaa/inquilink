@@ -17,15 +17,17 @@ export async function savePago1683(
   _estado: ResultadoPago | null,
   formData: FormData,
 ): Promise<ResultadoPago> {
-  await requireGrupo();
+  const ctx = await requireGrupo();
 
   const values = Object.fromEntries([...formData].map(([name, value]) => [name, String(value)]));
   const pago = pagoSunatSchema.safeParse(values);
   if (!pago.success) return { ok: false, error: pago.error.issues[0].message, values };
 
   if (!values.id) {
-    await registrarPago1683(pago.data);
-  } else if (!(await actualizarPago1683(values.id, pago.data))) {
+    if (!(await registrarPago1683(ctx, pago.data))) {
+      return { ok: false, error: "El edificio no existe", values };
+    }
+  } else if (!(await actualizarPago1683(ctx, values.id, pago.data))) {
     return { ok: false, error: "El pago no existe", values };
   }
 
@@ -34,7 +36,7 @@ export async function savePago1683(
 }
 
 export async function deletePago1683(formData: FormData): Promise<void> {
-  await requireGrupo();
-  await eliminarPago1683(String(formData.get("id")));
+  const ctx = await requireGrupo();
+  await eliminarPago1683(ctx, String(formData.get("id")));
   revalidatePath("/sunat");
 }
