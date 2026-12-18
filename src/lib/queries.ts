@@ -1,6 +1,6 @@
 import type { Charge, Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
-import { whereContrato, whereEdificio, whereInquilino, wherePago, whereUnidad, type ContextoGrupo, type PropertyScope } from "./grupo";
+import { whereCargo, whereContrato, whereEdificio, whereInquilino, wherePago, whereUnidad, type ContextoGrupo, type PropertyScope } from "./grupo";
 import {
   assertSameProperty,
   chargePaidCents,
@@ -423,4 +423,63 @@ export async function getDepositRows(
 
   // Un contrato terminado y ya liquidado no aporta nada al tablero.
   return rows.filter((row) => row.state !== "SETTLED");
+}
+
+export type TotalCargosMoneda = { currency: Currency; cargadoCents: number; pagadoCents: number };
+
+/**
+ * Una pagina de cargos (periodo mas reciente primero) con lo pagado y su estado, y los totales del
+ * filtro completo por moneda, para la herramienta MCP. Nunca mezcla monedas en un total.
+ */
+export async function listarCargos(
+  ctx: ContextoGrupo,
+  {
+    scope = {},
+    contratoId,
+    periodo,
+    limite,
+    desplazamiento,
+    hoy = new Date(),
+  }: {
+    scope?: PropertyScope;
+    contratoId?: string;
+    periodo?: Period;
+    limite: number;
+    desplazamiento: number;
+    hoy?: Date;
+  },
+) {
+  const cargos = await db.charge.findMany({
+    where: {
+      ...whereCargo(ctx, scope),
+      ...(contratoId ? { leaseId: contratoId } : {}),
+      ...(periodo ? { periodYear: periodo.year, periodMonth: periodo.month } : {}),
+    },
+    orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }, { id: "asc" }],
+    include: {
+      payments: { select: { currency: true, amountCents: true } },
+      lease: {
+        select: {
+          id: true,
+          tenant: { select: { fullName: true } },
+          unit: { select: { label: true, property: { select: { id: true, name: true } } } },
+        },
+      },
+    },
+  });
+
+  const filas = cargos.map((cargo) => {
+    const pagadoCents = chargePaidCents(cargo);
+    return { ...cargo, pagadoCents, estado: chargeStatus(cargo.amountCents, pagadoCents, cargo.dueDate, hoy) };
+  });
+
+  const totales: TotalCargosMoneda[] = [...Map.groupBy(filas, (fila) => fila.currency as Currency)].map(
+    ([currency, grupo]) => ({
+      currency,
+      cargadoCents: grupo.reduce((suma, fila) => suma + fila.amountCents, 0),
+      pagadoCents: grupo.reduce((suma, fila) => suma + fila.pagadoCents, 0),
+    }),
+  );
+
+  return { filas: filas.slice(desplazamiento, desplazamiento + limite), total: filas.length, totales };
 }

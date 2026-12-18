@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { whereContrato, type ContextoGrupo } from "@/lib/grupo";
+import { whereContrato, wherePago, type ContextoGrupo, type PropertyScope } from "@/lib/grupo";
 import { currencySchema, paymentMethodSchema, type Resultado } from "@/lib/domain";
 import { parseAmountToCents } from "@/lib/money";
 import { parsePeriodKey } from "@/lib/period";
@@ -120,4 +120,57 @@ export async function guardarPago(ctx: ContextoGrupo, pago: PagoPreparado): Prom
     },
   });
   return true;
+}
+
+export type TotalPagosMoneda = { currency: string; pagadoCents: number; pagos: number };
+
+/**
+ * Una pagina de pagos (mas recientes primero) entre `desde` y `hasta` (ambos dias inclusive) y los
+ * totales del filtro completo por moneda, para la herramienta MCP.
+ */
+export async function listarPagos(
+  ctx: ContextoGrupo,
+  {
+    scope = {},
+    desde,
+    hasta,
+    contratoId,
+    limite,
+    desplazamiento,
+  }: {
+    scope?: PropertyScope;
+    desde?: Date;
+    hasta?: Date;
+    contratoId?: string;
+    limite: number;
+    desplazamiento: number;
+  },
+) {
+  const finExclusivo = hasta ? new Date(hasta.getTime() + 86_400_000) : undefined;
+  const pagos = await db.payment.findMany({
+    where: {
+      ...wherePago(ctx, scope),
+      ...(contratoId ? { leaseId: contratoId } : {}),
+      ...(desde || finExclusivo ? { paidAt: { ...(desde ? { gte: desde } : {}), ...(finExclusivo ? { lt: finExclusivo } : {}) } } : {}),
+    },
+    orderBy: [{ paidAt: "desc" }, { id: "asc" }],
+    include: {
+      charge: { select: { type: true, periodYear: true, periodMonth: true } },
+      lease: {
+        select: {
+          id: true,
+          tenant: { select: { fullName: true } },
+          unit: { select: { label: true, property: { select: { id: true, name: true } } } },
+        },
+      },
+    },
+  });
+
+  const totales: TotalPagosMoneda[] = [...Map.groupBy(pagos, (pago) => pago.currency)].map(([currency, grupo]) => ({
+    currency,
+    pagadoCents: grupo.reduce((suma, pago) => suma + pago.amountCents, 0),
+    pagos: grupo.length,
+  }));
+
+  return { filas: pagos.slice(desplazamiento, desplazamiento + limite), total: pagos.length, totales };
 }
