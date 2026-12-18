@@ -116,18 +116,18 @@ model Tenant {
 
 /// Contrato de alquiler entre una unidad y un inquilino.
 model Lease {
-  id           String    @id @default(cuid())
-  unitId       String
-  tenantId     String
-  startDate    DateTime
-  endDate      DateTime?
-  rentCents    Int
-  currency     String    @default("PEN") // PEN | USD
-  dueDay       Int       @default(1) // dia del mes en que vence el alquiler
-  status       String    @default("ACTIVE") // ACTIVE | ENDED | PENDING
-  notes        String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id        String    @id @default(cuid())
+  unitId    String
+  tenantId  String
+  startDate DateTime
+  endDate   DateTime?
+  rentCents Int
+  currency  String    @default("PEN") // PEN | USD
+  dueDay    Int       @default(1) // dia del mes en que vence el alquiler
+  status    String    @default("ACTIVE") // ACTIVE | ENDED | PENDING
+  notes     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   // --- Firma del contrato ---
   signedAt     DateTime? // fecha de firma; ese dia se cobra garantia + adelanto
@@ -143,12 +143,12 @@ model Lease {
   noticeGivenAt DateTime? // cuando aviso que se iba
   movedOutAt    DateTime? // cuando entrego la unidad
 
-  unit             Unit              @relation(fields: [unitId], references: [id], onDelete: Cascade)
-  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  charges          Charge[]
-  payments         Payment[]
-  depositMovements DepositMovement[]
-  rentChanges      RentChange[]
+  unit              Unit               @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  charges           Charge[]
+  payments          Payment[]
+  depositMovements  DepositMovement[]
+  rentChanges       RentChange[]
   maintenanceOrders MaintenanceOrder[]
 
   @@index([unitId])
@@ -222,17 +222,17 @@ model Payment {
 /// con el preaviso. Por eso vive fuera de Payment y nunca entra en la cobranza del mes.
 /// El saldo en custodia = recibido - devuelto - retenido.
 model DepositMovement {
-  id         String   @id @default(cuid())
-  leaseId    String
-  type       String   @default("RECEIVED") // RECEIVED | REFUNDED | RETAINED
-  occurredAt DateTime
+  id          String   @id @default(cuid())
+  leaseId     String
+  type        String   @default("RECEIVED") // RECEIVED | REFUNDED | RETAINED
+  occurredAt  DateTime
   amountCents Int
-  currency   String   @default("PEN") // PEN | USD
-  method     String   @default("TRANSFER") // CASH | TRANSFER | YAPE | PLIN | DEPOSIT | OTHER
-  reference  String?
+  currency    String   @default("PEN") // PEN | USD
+  method      String   @default("TRANSFER") // CASH | TRANSFER | YAPE | PLIN | DEPOSIT | OTHER
+  reference   String?
   /// Motivo, sobre todo para RETAINED: deuda, danos, salida anticipada.
-  reason     String?
-  createdAt  DateTime @default(now())
+  reason      String?
+  createdAt   DateTime @default(now())
 
   lease Lease @relation(fields: [leaseId], references: [id], onDelete: Cascade)
 
