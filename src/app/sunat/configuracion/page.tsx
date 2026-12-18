@@ -57,7 +57,12 @@ export default async function ConfiguracionSunatPage({
             {year + 1}
           </Link>
         </nav>
-        <VencimientosForm key={year} anio={year} fechas={Object.fromEntries(vencimientos)} />
+        <VencimientosForm
+          key={year}
+          anio={year}
+          fechas={Object.fromEntries(vencimientos)}
+          tieneRuc={Boolean(ruc)}
+        />
       </section>
     </div>
   );

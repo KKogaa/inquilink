@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { fechaCronograma1683 } from "./sunat-cronograma";
 
 const OWNER_ID = "owner";
 
@@ -19,7 +20,9 @@ export async function fechaVencimiento1683(year: number, month: number): Promise
   const vencimiento = await db.sunatVencimiento.findUnique({
     where: { year_month: { year, month } },
   });
-  return vencimiento?.dueDate ?? null;
+  if (vencimiento) return vencimiento.dueDate;
+  const ruc = await getRuc();
+  return ruc ? fechaCronograma1683(ruc, year, month) : null;
 }
 
 export async function getVencimientosDelAnio(year: number): Promise<Map<number, Date>> {
