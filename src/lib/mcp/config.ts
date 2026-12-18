@@ -4,6 +4,9 @@ import type { McpAuthOptions } from "@clerk/mcp-tools/next";
 export const LIMITE_PAGINA_DEFECTO = 50;
 export const LIMITE_PAGINA_MAX = 200;
 export const MAX_CARACTERES_SALIDA = 40_000;
+/** Cargos y pagos mas recientes que incluye ver_contrato; el resto se resume en el total. */
+export const MAX_CARGOS_DETALLE = 24;
+export const MAX_PAGOS_DETALLE = 24;
 
 /**
  * URL publica del recurso MCP. En Vercel sale de la variable de sistema del dominio de

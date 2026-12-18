@@ -242,6 +242,18 @@ export const CASOS_AISLAMIENTO: Record<string, Caso> = {
     rechazo: (r, { b }) => contiene(r, b.ids.unidad) && contiene(r, b.ids.inquilino),
     exito: (r, { a }) => contiene(r, a.ids.unidad) && contiene(r, a.ids.inquilino),
   },
+  "contratos.ts#listarContratos": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/contratos")).listarContratos(ctx, {
+        scope: { propertyId: ids.edificio },
+        limite: 10,
+        desplazamiento: 0,
+      });
+    },
+    rechazo: (r) => (r as { total: number; filas: unknown[] }).total === 0 && (r as { filas: unknown[] }).filas.length === 0,
+    exito: (r, { a }) => (r as { filas: { id: string }[] }).filas.map((c) => c.id).join() === a.ids.contrato,
+    igualAlDesconocido: true,
+  },
   "contratos.ts#getLeaseDetail": {
     async ejecutar(ctx, ids) {
       return (await import("@/lib/contratos")).getLeaseDetail(ctx, ids.contrato);
