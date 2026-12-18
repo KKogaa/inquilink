@@ -296,6 +296,32 @@ export const CASOS_AISLAMIENTO: Record<string, Caso> = {
     exito: (r, { a }) => (r as { id: string } | null)?.id === a.ids.contrato,
     igualAlDesconocido: true,
   },
+  "queries.ts#listarCargos": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/queries")).listarCargos(ctx, {
+        scope: { propertyId: ids.edificio },
+        contratoId: ids.contrato,
+        limite: 10,
+        desplazamiento: 0,
+      });
+    },
+    rechazo: (r) => (r as { total: number; filas: unknown[] }).total === 0 && (r as { totales: unknown[] }).totales.length === 0,
+    exito: (r, { a }) => (r as { filas: { id: string }[] }).filas.map((f) => f.id).join() === a.ids.cargo,
+    igualAlDesconocido: true,
+  },
+  "pagos.ts#listarPagos": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/pagos")).listarPagos(ctx, {
+        scope: { propertyId: ids.edificio },
+        contratoId: ids.contrato,
+        limite: 10,
+        desplazamiento: 0,
+      });
+    },
+    rechazo: (r) => (r as { total: number; filas: unknown[] }).total === 0 && (r as { totales: unknown[] }).totales.length === 0,
+    exito: (r, { a }) => (r as { filas: { id: string }[] }).filas.map((f) => f.id).join() === a.ids.pago,
+    igualAlDesconocido: true,
+  },
   "pagos.ts#prepararPago": {
     async ejecutar(ctx, ids) {
       return (await import("@/lib/pagos")).prepararPago(ctx, {
