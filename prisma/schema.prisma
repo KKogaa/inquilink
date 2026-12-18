@@ -83,8 +83,10 @@ model Unit {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  leases   Lease[]
+  property          Property           @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  leases            Lease[]
+  photos            UnitPhoto[]
+  maintenanceOrders MaintenanceOrder[]
 
   @@unique([propertyId, label])
   @@index([propertyId])
@@ -147,6 +149,7 @@ model Lease {
   payments         Payment[]
   depositMovements DepositMovement[]
   rentChanges      RentChange[]
+  maintenanceOrders MaintenanceOrder[]
 
   @@index([unitId])
   @@index([tenantId])
@@ -280,4 +283,54 @@ model SunatPago {
 
   @@index([periodYear, periodMonth])
   @@index([grupoId])
+}
+
+/// Foto de una unidad o de una reparacion. Una sola tabla: si maintenanceOrderId es
+/// null es una foto de la unidad; si no, documenta esa reparacion.
+/// Guarda el pathname del Blob (no la URL): la URL se arma al mostrarla.
+model UnitPhoto {
+  id                 String   @id @default(cuid())
+  unitId             String
+  maintenanceOrderId String?
+  pathname           String
+  contentType        String
+  sizeBytes          Int
+  caption            String?
+  sortOrder          Int
+  createdAt          DateTime @default(now())
+
+  unit             Unit              @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  maintenanceOrder MaintenanceOrder? @relation(fields: [maintenanceOrderId], references: [id], onDelete: Restrict)
+
+  @@index([unitId])
+  @@index([maintenanceOrderId])
+}
+
+/// Orden de reparacion o mantenimiento de una unidad. El costo no es ingreso ni cargo:
+/// nunca entra en la cobranza ni en los totales de SUNAT.
+model MaintenanceOrder {
+  id          String    @id @default(cuid())
+  unitId      String
+  /// Contrato vigente cuando se reporto (opcional).
+  leaseId     String?
+  title       String
+  description String?
+  category    String // PLUMBING | ELECTRICAL | PAINT | APPLIANCE | STRUCTURAL | OTHER
+  priority    String // LOW | NORMAL | URGENT
+  status      String // REPORTED | IN_PROGRESS | RESOLVED | CANCELLED
+  reportedAt  DateTime
+  resolvedAt  DateTime?
+  costCents   Int?
+  currency    String    @default("PEN") // PEN | USD
+  vendor      String?
+  paidBy      String    @default("OWNER") // OWNER | TENANT
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  unit   Unit        @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  lease  Lease?      @relation(fields: [leaseId], references: [id], onDelete: SetNull)
+  photos UnitPhoto[]
+
+  @@index([unitId])
+  @@index([status])
 }

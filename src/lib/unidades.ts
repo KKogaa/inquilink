@@ -246,11 +246,15 @@ export function updateUnit(ctx: ContextoGrupo, id: string, data: UnitInput): Pro
 
 export async function deleteUnit(ctx: ContextoGrupo, id: string): Promise<UnitResult> {
   const alcance = { id, ...whereUnidad(ctx) };
-  const { count } = await db.unit.deleteMany({ where: { AND: [alcance, { leases: { none: {} } }] } });
+  const vacia = { leases: { none: {} }, photos: { none: {} }, maintenanceOrders: { none: {} } };
+  const { count } = await db.unit.deleteMany({ where: { AND: [alcance, vacia] } });
   if (count > 0) return { ok: true };
 
-  const exists = await db.unit.findFirst({ where: alcance, select: { id: true } });
-  return exists ? { ok: false, error: "No se puede eliminar: la unidad tiene contratos" } : UNIDAD_NO_EXISTE;
+  const unit = await db.unit.findFirst({ where: alcance, select: { _count: { select: { leases: true } } } });
+  if (!unit) return UNIDAD_NO_EXISTE;
+  return unit._count.leases > 0
+    ? { ok: false, error: "No se puede eliminar: la unidad tiene contratos" }
+    : { ok: false, error: "Borra antes sus fotos y reparaciones" };
 }
 
 const EDIFICIO_NO_EXISTE = { ok: false, error: "El edificio no existe" } as const;

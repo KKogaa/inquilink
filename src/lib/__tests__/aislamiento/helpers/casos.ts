@@ -48,6 +48,22 @@ async function resultadoDeAlta(alta: () => Promise<unknown>): Promise<string> {
 
 const datosUnidad = { label: "CASO-1", floor: null, bedrooms: null, area: null, notes: null };
 
+const datosOrden = () => ({
+  title: "Fuga en el bano",
+  description: null,
+  category: "PLUMBING" as const,
+  priority: "NORMAL" as const,
+  status: "REPORTED" as const,
+  reportedAt: new Date("2026-03-01"),
+  resolvedAt: null,
+  costCents: null,
+  currency: "PEN" as const,
+  vendor: null,
+  paidBy: "OWNER" as const,
+  leaseId: null,
+});
+const datosFoto = { pathname: "unidades/caso.jpg", contentType: "image/jpeg", sizeBytes: 1234, caption: null };
+
 const datosMasivo = { desde: 9, hasta: 9, porPiso: 1 };
 
 const comoJson = (valor: unknown) => JSON.stringify(valor);
@@ -172,6 +188,54 @@ export const CASOS_AISLAMIENTO: Record<string, Caso> = {
     },
     rechazo: (r) => comoJson(r) === comoJson({ ok: false, error: "El edificio no existe" }),
     exito: (r) => (r as { ok: boolean }).ok === true,
+    igualAlDesconocido: true,
+  },
+  "mantenimiento.ts#createOrder": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/mantenimiento")).createOrder(ctx, ids.unidad, datosOrden());
+    },
+    rechazo: (r) => comoJson(r) === comoJson({ ok: false, error: "La unidad no existe" }),
+    exito: (r) => (r as { ok: boolean }).ok === true,
+    igualAlDesconocido: true,
+  },
+  "mantenimiento.ts#updateOrder": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/mantenimiento")).updateOrder(ctx, ids.orden, datosOrden());
+    },
+    rechazo: (r) => comoJson(r) === comoJson({ ok: false, error: "La reparacion no existe" }),
+    exito: (r) => (r as { ok: boolean }).ok === true,
+    igualAlDesconocido: true,
+  },
+  "mantenimiento.ts#listOrders": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/mantenimiento")).listOrders(ctx, ids.unidad);
+    },
+    rechazo: (r) => (r as unknown[]).length === 0,
+    exito: (r, { a }) => (r as { id: string }[]).some((o) => o.id === a.ids.orden),
+    igualAlDesconocido: true,
+  },
+  "fotos.ts#createPhoto": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/fotos")).createPhoto(ctx, ids.unidad, datosFoto);
+    },
+    rechazo: (r) => comoJson(r) === comoJson({ ok: false, error: "La unidad no existe" }),
+    exito: (r) => (r as { ok: boolean }).ok === true,
+    igualAlDesconocido: true,
+  },
+  "fotos.ts#updatePhoto": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/fotos")).updatePhoto(ctx, ids.foto, { caption: null, sortOrder: 0 });
+    },
+    rechazo: (r) => comoJson(r) === comoJson({ ok: false, error: "La foto no existe" }),
+    exito: (r) => (r as { ok: boolean }).ok === true,
+    igualAlDesconocido: true,
+  },
+  "fotos.ts#listPhotos": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/fotos")).listPhotos(ctx, ids.unidad);
+    },
+    rechazo: (r) => (r as unknown[]).length === 0,
+    exito: (r, { a }) => (r as { id: string }[]).some((f) => f.id === a.ids.foto),
     igualAlDesconocido: true,
   },
   "queries.ts#getProperties": {
