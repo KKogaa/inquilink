@@ -76,22 +76,20 @@ export function funcionesDelArchivo(ruta: string): FuncionExportada[] {
   const fuente = parsear(ruta);
   const funciones = funcionesDe(fuente);
   const base = new Map(funciones.map((f) => [f.nombre, identificadores(f.nodo)]));
+  const alcanzables = (nombre: string, vistos: Set<string>): Set<string> => {
+    if (vistos.has(nombre)) return vistos;
+    vistos.add(nombre);
+    [...(base.get(nombre)?.usa ?? [])]
+      .filter((i) => base.has(i))
+      .forEach((i) => alcanzables(i, vistos));
+    return vistos;
+  };
   const cerrar = (nombre: string): { usa: Set<string>; llama: Set<string> } => {
-    const usa = new Set<string>();
-    const llama = new Set<string>();
-    const pendientes = [nombre];
-    const vistos = new Set<string>();
-    while (pendientes.length) {
-      const actual = pendientes.pop()!;
-      if (vistos.has(actual)) continue;
-      vistos.add(actual);
-      const ids = base.get(actual);
-      if (!ids) continue;
-      ids.usa.forEach((i) => usa.add(i));
-      ids.llama.forEach((i) => llama.add(i));
-      for (const i of ids.usa) if (base.has(i)) pendientes.push(i);
-    }
-    return { usa, llama };
+    const propias = [...alcanzables(nombre, new Set())].map((n) => base.get(n)!);
+    return {
+      usa: new Set(propias.flatMap((p) => [...p.usa])),
+      llama: new Set(propias.flatMap((p) => [...p.llama])),
+    };
   };
   return funciones
     .filter((f) => f.exportada)

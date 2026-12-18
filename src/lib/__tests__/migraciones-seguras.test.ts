@@ -10,14 +10,12 @@ const sinComentarios = (sql: string) => sql.replace(/--[^\n]*/g, "");
 /** Tablas que algun modelo referencia con @relation(fields: ...): borrarlas dispara ON DELETE CASCADE. */
 function tablasReferenciadas(): Set<string> {
   const esquema = readFileSync("prisma/schema.prisma", "utf8");
-  const referenciadas = new Set<string>();
-  for (const modelo of esquema.matchAll(/model\s+(\w+)\s*\{([\s\S]*?)\n\}/g)) {
-    for (const linea of modelo[2].split("\n")) {
-      const relacion = linea.match(/^\s*\w+\s+(\w+)\??\s+@relation\(.*fields:/);
-      if (relacion) referenciadas.add(relacion[1]);
-    }
-  }
-  return referenciadas;
+  const relaciones = [...esquema.matchAll(/^\s*\w+\s+(\w+)\??\s+@relation\(.*fields:/gm)];
+  return new Set(relaciones.map((r) => r[1]));
+}
+
+function tablasBorradas(sql: string): string[] {
+  return [...sinComentarios(sql).matchAll(/DROP TABLE\s+(?:IF EXISTS\s+)?"?(\w+)"?/gi)].map((m) => m[1]);
 }
 
 describe("migraciones seguras para Turso", () => {
@@ -30,13 +28,11 @@ describe("migraciones seguras para Turso", () => {
       .map((entrada) => entrada.name);
     expect(nuevas.length).toBeGreaterThan(0);
 
-    const prohibidas: string[] = [];
-    for (const nombre of nuevas) {
-      const sql = sinComentarios(readFileSync(join("prisma/migrations", nombre, "migration.sql"), "utf8"));
-      for (const drop of sql.matchAll(/DROP TABLE\s+(?:IF EXISTS\s+)?"?(\w+)"?/gi)) {
-        if (referenciadas.has(drop[1])) prohibidas.push(`${nombre}: DROP TABLE "${drop[1]}"`);
-      }
-    }
+    const prohibidas = nuevas.flatMap((nombre) =>
+      tablasBorradas(readFileSync(join("prisma/migrations", nombre, "migration.sql"), "utf8"))
+        .filter((tabla) => referenciadas.has(tabla))
+        .map((tabla) => `${nombre}: DROP TABLE "${tabla}"`),
+    );
     expect(prohibidas).toEqual([]);
   });
 });
