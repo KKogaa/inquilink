@@ -1,16 +1,18 @@
 import { requireGrupo, UnauthorizedError } from "@/lib/auth";
+import type { ContextoGrupo } from "@/lib/grupo";
 import { getLeaseFormOptions } from "@/lib/contratos";
 import { LeaseForm } from "./lease-form";
 
 export default async function NewLeasePage() {
+  let ctx: ContextoGrupo;
   try {
-    await requireGrupo();
+    ctx = await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return <p className="text-sm">{error.message}</p>;
     throw error;
   }
 
-  const properties = await getLeaseFormOptions();
+  const properties = await getLeaseFormOptions(ctx);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(new Date());
 
   return (

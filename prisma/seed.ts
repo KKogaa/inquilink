@@ -1,6 +1,6 @@
 /** Datos de ejemplo para desarrollo: `npm run db:seed`. */
 import { db } from "../src/lib/db";
-import { resolverGrupo } from "../src/lib/grupo";
+import { resolverGrupo, type ContextoGrupo } from "../src/lib/grupo";
 import { parseAmountToCents } from "../src/lib/money";
 import { generateRentCharges, startLease } from "../src/lib/queries";
 import { addMonths, currentPeriod } from "../src/lib/period";
@@ -77,7 +77,8 @@ function createUnitWithoutLease(propertyId: string) {
  * el tablero tiene que recordar, porque el inquilino se fue en fecha y hay que
  * devolverle la plata.
  */
-async function seedPastLease(grupoId: string) {
+async function seedPastLease(ctx: ContextoGrupo) {
+  const { grupoId } = ctx;
   const property = await db.property.findFirstOrThrow({ where: { grupoId }, orderBy: { name: "asc" } });
   const unit = await createUnitWithoutLease(property.id);
   const tenant = await db.tenant.create({
@@ -91,7 +92,7 @@ async function seedPastLease(grupoId: string) {
   });
 
   const rentCents = parseAmountToCents("1600.00");
-  const lease = await startLease({
+  const lease = await startLease(ctx, {
     unitId: unit.id,
     tenantId: tenant.id,
     startDate: new Date(Date.UTC(new Date().getFullYear() - 1, 0, 1)),
@@ -122,7 +123,8 @@ async function main() {
   if (!userId) {
     throw new Error("Define SEED_USER_ID con el id de usuario de Clerk (user_...): el seed carga su grupo personal.");
   }
-  const { grupoId } = await resolverGrupo(userId, null, null);
+  const { grupoId, rol } = await resolverGrupo(userId, null, null);
+  const ctx: ContextoGrupo = { userId, email: null, grupoId, rol, legado: false };
 
   // Solo se limpia el grupo de esa cuenta; los demas grupos no se tocan.
   const delGrupo = { property: { grupoId } };
@@ -154,7 +156,7 @@ async function main() {
       const rentCents = parseAmountToCents(lease.rent);
       // startLease valida que unidad e inquilino sean del mismo edificio y registra
       // lo que se cobra el dia de la firma: garantia en custodia y mes adelantado.
-      await startLease({
+      await startLease(ctx, {
         unitId: unitByLabel.get(lease.unit)!.id,
         tenantId: tenantByDoc.get(lease.tenant)!.id,
         startDate,
@@ -170,11 +172,11 @@ async function main() {
     }
   }
 
-  await seedPastLease(grupoId);
+  await seedPastLease(ctx);
 
   const period = currentPeriod();
-  await generateRentCharges(addMonths(period, -1));
-  await generateRentCharges(period);
+  await generateRentCharges(ctx, addMonths(period, -1));
+  await generateRentCharges(ctx, period);
 
   // Un pago completo, uno parcial y uno en el otro edificio, para ver los estados.
   const charges = await db.charge.findMany({

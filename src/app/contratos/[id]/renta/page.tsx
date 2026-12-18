@@ -1,20 +1,22 @@
 import { notFound } from "next/navigation";
 import { requireGrupo, UnauthorizedError } from "@/lib/auth";
+import type { ContextoGrupo } from "@/lib/grupo";
 import type { Currency } from "@/lib/domain";
 import { formatMoney } from "@/lib/money";
 import { currentRentCents, getRentHistory } from "@/lib/renta-cambio";
 import { RentChangeForm } from "./rent-change-form";
 
 export default async function RentChangePage({ params }: PageProps<"/contratos/[id]/renta">) {
+  let ctx: ContextoGrupo;
   try {
-    await requireGrupo();
+    ctx = await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return <p className="text-sm">{error.message}</p>;
     throw error;
   }
 
   const { id } = await params;
-  const lease = await getRentHistory(id);
+  const lease = await getRentHistory(ctx, id);
   if (!lease) notFound();
 
   return (

@@ -4,17 +4,22 @@ import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { ContextoGrupo } from "@/lib/grupo";
+import { crearCtxDePrueba } from "@/lib/__tests__/aislamiento/helpers/ctx-de-prueba";
 
 const dir = mkdtempSync(join(tmpdir(), "inquilink-"));
 const url = `file:${join(dir, "test.db")}`;
 vi.stubEnv("DATABASE_URL", url);
-vi.mock("@/lib/auth", () => ({ requireGrupo: vi.fn(), UnauthorizedError: class extends Error {} }));
+const sesion = vi.hoisted(() => ({ ctx: null as unknown }));
+vi.mock("@/lib/auth", () => ({ requireGrupo: async () => sesion.ctx, UnauthorizedError: class extends Error {} }));
 
 const { db } = await import("@/lib/db");
 const { getTenantHistory, totalsByCurrency } = await import("@/lib/inquilino-historial");
 const { default: TenantHistoryPage } = await import("../[id]/page");
 
 const MIGRATIONS = join(process.cwd(), "prisma/migrations");
+
+let ctx: ContextoGrupo;
 
 beforeAll(async () => {
   const client = createClient({ url });
@@ -24,11 +29,13 @@ beforeAll(async () => {
     .join("\n");
   await client.executeMultiple(sql);
   client.close();
+  ctx = await crearCtxDePrueba(db);
+  sesion.ctx = ctx;
 
   await db.property.createMany({
     data: [
-      { id: "a", name: "Edificio A", address: "Calle 1" },
-      { id: "b", name: "Edificio B", address: "Calle 2" },
+      { id: "a", grupoId: ctx.grupoId, name: "Edificio A", address: "Calle 1" },
+      { id: "b", grupoId: ctx.grupoId, name: "Edificio B", address: "Calle 2" },
     ],
   });
   await db.unit.createMany({
@@ -102,7 +109,7 @@ async function render(id: string) {
 
 describe("historial del inquilino", () => {
   it("separa los totales por moneda", async () => {
-    const history = await getTenantHistory("ana-a");
+    const history = await getTenantHistory(ctx, "ana-a");
 
     expect(totalsByCurrency(history!.tenant.leases)).toEqual([
       { currency: "PEN", paidCents: 40000, debtCents: 60000, heldCents: 80000 },

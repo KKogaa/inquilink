@@ -6,9 +6,10 @@ import { DeleteTenantForm, TenantForm } from "../../tenant-form";
 export default async function EditTenantPage({ params }: PageProps<"/inquilinos/[id]/editar">) {
   const acceso = await contextoOAcceso();
   if ("denegado" in acceso) return acceso.denegado;
+  const { ctx } = acceso;
 
   const { id } = await params;
-  const tenant = await getTenant(id);
+  const tenant = await getTenant(ctx, id);
   if (!tenant) notFound();
 
   return (

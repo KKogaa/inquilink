@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireGrupo, UnauthorizedError } from "@/lib/auth";
+import type { ContextoGrupo } from "@/lib/grupo";
 import { getLeaseDetail } from "@/lib/contratos";
 import {
   CHARGE_TYPE_LABEL,
@@ -22,16 +23,17 @@ import { currentRentCents, getRentHistory } from "@/lib/renta-cambio";
 import { RentHistorySection } from "./renta/rent-history";
 
 export default async function LeasePage({ params }: PageProps<"/contratos/[id]">) {
+  let ctx: ContextoGrupo;
   try {
-    await requireGrupo();
+    ctx = await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return <p className="text-sm">{error.message}</p>;
     throw error;
   }
 
   const { id } = await params;
-  const lease = await getLeaseDetail(id);
-  const history = await getRentHistory(id);
+  const lease = await getLeaseDetail(ctx, id);
+  const history = await getRentHistory(ctx, id);
   if (!lease || !history) notFound();
 
   const optionalDate = (date: Date | null) => (date ? formatDate(date) : "—");

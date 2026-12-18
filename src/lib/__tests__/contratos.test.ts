@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ContextoGrupo } from "@/lib/grupo";
+import { crearCtxDePrueba } from "./aislamiento/helpers/ctx-de-prueba";
 import { CrossPropertyLeaseError, leaseDatesOverlap, LeaseOverlapError } from "../domain";
 
 const requireGrupo = vi.hoisted(() => vi.fn());
@@ -29,6 +31,8 @@ const { UnauthorizedError } = await import("../auth");
 
 const day = (iso: string) => new Date(iso);
 
+let ctx: ContextoGrupo;
+
 beforeAll(async () => {
   const client = createClient({ url: process.env.DATABASE_URL! });
   const migrations = join(process.cwd(), "prisma/migrations");
@@ -40,6 +44,7 @@ beforeAll(async () => {
     await client.executeMultiple(readFileSync(join(migrations, folder, "migration.sql"), "utf8"));
   }
   client.close();
+  ctx = await crearCtxDePrueba(db);
 });
 
 afterAll(async () => {
@@ -51,8 +56,10 @@ let unitId: string;
 let tenantId: string;
 
 beforeEach(async () => {
+  requireGrupo.mockResolvedValue(ctx);
   const property = await db.property.create({
     data: {
+      grupoId: ctx.grupoId,
       name: "Edificio A",
       address: "Calle 1",
       units: { create: { label: "101" } },
@@ -93,7 +100,7 @@ const ONE_EACH = { leases: 1, charges: 1, payments: 1, movements: 1 };
 
 describe("startLease", () => {
   it("crea el contrato, la garantia recibida y el pago del adelanto", async () => {
-    await startLease(terms());
+    await startLease(ctx, terms());
 
     expect(await countRecords()).toEqual(ONE_EACH);
     const payment = await db.payment.findFirstOrThrow({
@@ -109,7 +116,7 @@ describe("startLease", () => {
       "CREATE TRIGGER sin_pagos BEFORE INSERT ON Payment BEGIN SELECT RAISE(ABORT, 'fallo'); END",
     );
     try {
-      await expect(startLease(terms())).rejects.toThrow();
+      await expect(startLease(ctx, terms())).rejects.toThrow();
     } finally {
       await db.$executeRawUnsafe("DROP TRIGGER sin_pagos");
     }
@@ -118,9 +125,9 @@ describe("startLease", () => {
   });
 
   it("rechaza un segundo contrato activo que se cruza y nombra al existente", async () => {
-    await startLease(terms());
+    await startLease(ctx, terms());
 
-    const second = startLease({ ...terms(), startDate: day("2027-12-31"), endDate: null });
+    const second = startLease(ctx, { ...terms(), startDate: day("2027-12-31"), endDate: null });
 
     await expect(second).rejects.toThrow(LeaseOverlapError);
     await expect(second).rejects.toThrow("Ana Prueba");
@@ -128,26 +135,26 @@ describe("startLease", () => {
   });
 
   it("solo deja uno de dos altas simultaneas en la misma unidad", async () => {
-    const results = await Promise.allSettled([startLease(terms()), startLease(terms())]);
+    const results = await Promise.allSettled([startLease(ctx, terms()), startLease(ctx, terms())]);
 
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     expect(await countRecords()).toEqual(ONE_EACH);
   });
 
   it("acepta el contrato que empieza despues del activo", async () => {
-    await startLease(terms());
-    await startLease({ ...terms(), startDate: day("2028-01-01"), endDate: null });
+    await startLease(ctx, terms());
+    await startLease(ctx, { ...terms(), startDate: day("2028-01-01"), endDate: null });
 
     expect((await countRecords()).leases).toBe(2);
   });
 
   it("rechaza a un inquilino de otro edificio", async () => {
     const other = await db.property.create({
-      data: { name: "Edificio B", address: "Calle 2", tenants: { create: { fullName: "Beto" } } },
+      data: { grupoId: ctx.grupoId, name: "Edificio B", address: "Calle 2", tenants: { create: { fullName: "Beto" } } },
       include: { tenants: true },
     });
 
-    await expect(startLease({ ...terms(), tenantId: other.tenants[0].id })).rejects.toThrow(
+    await expect(startLease(ctx, { ...terms(), tenantId: other.tenants[0].id })).rejects.toThrow(
       CrossPropertyLeaseError,
     );
     expect(await countRecords()).toEqual(NOTHING);
@@ -190,7 +197,7 @@ describe("createLeaseAction", () => {
   });
 
   it("devuelve el cruce de fechas como error del formulario", async () => {
-    await startLease(terms());
+    await startLease(ctx, terms());
 
     const result = await createLeaseAction(formData());
 

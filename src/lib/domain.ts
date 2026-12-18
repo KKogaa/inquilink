@@ -275,6 +275,8 @@ export function leaseDatesOverlap(a: LeaseDates, b: LeaseDates): boolean {
   );
 }
 
+export class RecursoNoExisteError extends Error {}
+
 export class LeaseOverlapError extends Error {
   constructor(existing: LeaseDates & { tenantName: string }) {
     const until = existing.endDate ? `al ${formatDate(existing.endDate)}` : "sin fecha de fin";

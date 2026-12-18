@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { ContextoGrupo } from "@/lib/grupo";
 import { requireGrupo, UnauthorizedError } from "@/lib/auth";
 import { movimientoGarantiaSchema, guardarMovimientoGarantia, prepararMovimientoGarantia } from "@/lib/garantia";
 import { guardarPago, pagoSchema, prepararPago } from "@/lib/pagos";
@@ -11,8 +12,9 @@ import { guardarSalida, prepararSalida, salidaSchema } from "@/lib/salida";
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
 export async function registerPayment(formData: FormData): Promise<ActionResult> {
+  let ctx: ContextoGrupo;
   try {
-    await requireGrupo();
+    ctx = await requireGrupo();
   } catch (error) {
     // La falta de sesion la resuelve auth.protect(); esto es solo la lista blanca.
     if (error instanceof UnauthorizedError) return { ok: false, error: error.message };
@@ -24,17 +26,17 @@ export async function registerPayment(formData: FormData): Promise<ActionResult>
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos invalidos" };
   }
 
-  const pago = await prepararPago(parsed.data);
+  const pago = await prepararPago(ctx, parsed.data);
   if (!pago.ok) return pago;
 
-  await guardarPago(pago.valor);
+  if (!(await guardarPago(ctx, pago.valor))) return { ok: false, error: "El contrato no existe" };
   revalidatePath("/");
   return { ok: true };
 }
 
 /** Invocada directamente desde un <form>, por eso no devuelve valor. */
 export async function generateChargesForPeriod(formData: FormData): Promise<void> {
-  await requireGrupo();
+  const ctx = await requireGrupo();
 
   const period = parsePeriodKey(String(formData.get("period") ?? ""));
   if (!period) return;
@@ -42,7 +44,7 @@ export async function generateChargesForPeriod(formData: FormData): Promise<void
   // Sin propertyId genera los cargos de todos los edificios.
   const propertyId = String(formData.get("propertyId") ?? "") || undefined;
 
-  await generateRentCharges(period, { propertyId });
+  await generateRentCharges(ctx, period, { propertyId });
   revalidatePath("/");
 }
 
@@ -51,8 +53,9 @@ export async function generateChargesForPeriod(formData: FormData): Promise<void
  * o retenida. No toca la cobranza del mes: la garantia nunca fue ingreso.
  */
 export async function registerDepositMovement(formData: FormData): Promise<ActionResult> {
+  let ctx: ContextoGrupo;
   try {
-    await requireGrupo();
+    ctx = await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return { ok: false, error: error.message };
     throw error;
@@ -63,10 +66,12 @@ export async function registerDepositMovement(formData: FormData): Promise<Actio
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos invalidos" };
   }
 
-  const movimiento = await prepararMovimientoGarantia(parsed.data);
+  const movimiento = await prepararMovimientoGarantia(ctx, parsed.data);
   if (!movimiento.ok) return movimiento;
 
-  await guardarMovimientoGarantia(movimiento.valor);
+  if (!(await guardarMovimientoGarantia(ctx, movimiento.valor))) {
+    return { ok: false, error: "El contrato no existe" };
+  }
   revalidatePath("/");
   return { ok: true };
 }
@@ -76,8 +81,9 @@ export async function registerDepositMovement(formData: FormData): Promise<Actio
  * Con esas dos fechas se decide si la garantia se devuelve o se retiene.
  */
 export async function registerMoveOut(formData: FormData): Promise<ActionResult> {
+  let ctx: ContextoGrupo;
   try {
-    await requireGrupo();
+    ctx = await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return { ok: false, error: error.message };
     throw error;
@@ -88,10 +94,10 @@ export async function registerMoveOut(formData: FormData): Promise<ActionResult>
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos invalidos" };
   }
 
-  const salida = await prepararSalida(parsed.data);
+  const salida = await prepararSalida(ctx, parsed.data);
   if (!salida.ok) return salida;
 
-  await guardarSalida(salida.valor);
+  if (!(await guardarSalida(ctx, salida.valor))) return { ok: false, error: "El contrato no existe" };
   revalidatePath("/");
   return { ok: true };
 }

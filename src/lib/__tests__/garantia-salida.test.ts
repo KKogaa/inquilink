@@ -3,8 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ContextoGrupo } from "@/lib/grupo";
+import { crearCtxDePrueba } from "./aislamiento/helpers/ctx-de-prueba";
 
-vi.mock("../auth", () => ({ requireGrupo: vi.fn(), UnauthorizedError: class extends Error {} }));
+const sesion = vi.hoisted(() => ({ ctx: null as unknown }));
+vi.mock("../auth", () => ({ requireGrupo: async () => sesion.ctx, UnauthorizedError: class extends Error {} }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const dir = mkdtempSync(join(tmpdir(), "inquilink-test-"));
@@ -23,6 +26,8 @@ function form(values: Record<string, string>): FormData {
   return data;
 }
 
+let ctx: ContextoGrupo;
+
 beforeAll(async () => {
   const client = createClient({ url: process.env.DATABASE_URL! });
   const migrations = join(process.cwd(), "prisma/migrations");
@@ -34,6 +39,8 @@ beforeAll(async () => {
     await client.executeMultiple(readFileSync(join(migrations, folder, "migration.sql"), "utf8"));
   }
   client.close();
+  ctx = await crearCtxDePrueba(db);
+  sesion.ctx = ctx;
 });
 
 afterAll(async () => {
@@ -46,6 +53,7 @@ beforeEach(async () => {
   await db.property.deleteMany();
   await db.property.create({
     data: {
+      grupoId: ctx.grupoId,
       id: "p",
       name: "Edificio",
       address: "Calle 1",
@@ -107,7 +115,7 @@ describe("garantia", () => {
   });
 
   it("prepararMovimientoGarantia no escribe", async () => {
-    const result = await prepararMovimientoGarantia({
+    const result = await prepararMovimientoGarantia(ctx, {
       ...movimiento,
       type: "RECEIVED",
       amount: "100",
@@ -152,7 +160,7 @@ describe("salida", () => {
   });
 
   it("prepararSalida no escribe", async () => {
-    const result = await prepararSalida({ leaseId: "l", movedOutAt: "2027-06-30" });
+    const result = await prepararSalida(ctx, { leaseId: "l", movedOutAt: "2027-06-30" });
     expect(result.ok).toBe(true);
     const lease = await db.lease.findUniqueOrThrow({ where: { id: "l" } });
     expect(lease.status).not.toBe("ENDED");
@@ -161,7 +169,7 @@ describe("salida", () => {
 
 describe("pagos", () => {
   it("prepararPago rechaza otra moneda y no escribe", async () => {
-    const result = await prepararPago({
+    const result = await prepararPago(ctx, {
       leaseId: "l",
       paidAt: "2027-03-05",
       amount: "100",

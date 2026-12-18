@@ -61,14 +61,12 @@ describe("paginas como B con ids de A", () => {
     await expect(Pagina(props as never)).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  // Transitorio: las filas de cobranza (getLeaseRowsForPeriod y similares) se acotan en #85;
-  // cuando lleguen, este test debe afirmar tambien que no aparece a.marca.
-  it("el tablero ignora ?edificio= de A: cae a todos y no lo ofrece como filtro", async () => {
+  it("el tablero ignora ?edificio= de A: cae a todos y no muestra nada de A", async () => {
     const { default: Pagina } = await import("@/app/page");
     const props = { params: Promise.resolve({}), searchParams: Promise.resolve({ edificio: mundo.a.ids.edificio }) };
     const marcado = await html(Pagina(props as never));
     expect(marcado).not.toContain(mundo.a.ids.edificio);
-    expect(marcado).not.toContain(`Edificio ${mundo.a.marca}</a>`);
+    expect(marcado).not.toContain(mundo.a.marca);
     expect(marcado).toContain("Todos los edificios");
   });
 });

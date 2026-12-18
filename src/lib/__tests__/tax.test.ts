@@ -33,7 +33,7 @@ async function crearContrato(nombre: string, currency: "PEN" | "USD", rentCents:
   const tenant = await db.tenant.create({
     data: { propertyId: edificio.id, fullName: `Inquilino ${nombre}` },
   });
-  const lease = await startLease({
+  const lease = await startLease(ctx, {
     unitId: unit.id,
     tenantId: tenant.id,
     startDate: new Date("2026-10-01"),

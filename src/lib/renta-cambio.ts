@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
+import { whereContrato, type ContextoGrupo } from "./grupo";
 import { rentaVigente, type Currency, type RentTerms } from "./domain";
 import { parseAmountToCents } from "./money";
 import { formatPeriod, parsePeriodKey, type Period } from "./period";
@@ -49,16 +50,20 @@ export type RentChangeResult =
  * Registra el nuevo alquiler desde un mes. Si ya hay cargos que ese cambio alcanzaria,
  * no guarda nada hasta saber que hacer con ellos. Un cargo con pagos nunca se toca.
  */
-export async function recordRentChange(input: RentChangeInput): Promise<RentChangeResult> {
-  return db.$transaction((tx) => applyRentChange(input, tx));
+export async function recordRentChange(
+  ctx: ContextoGrupo,
+  input: RentChangeInput,
+): Promise<RentChangeResult> {
+  return db.$transaction((tx) => applyRentChange(ctx, input, tx));
 }
 
 async function applyRentChange(
+  ctx: ContextoGrupo,
   { leaseId, period, rent, charges: decision }: RentChangeInput,
   tx: Prisma.TransactionClient,
 ): Promise<RentChangeResult> {
-  const lease = await tx.lease.findUnique({
-    where: { id: leaseId },
+  const lease = await tx.lease.findFirst({
+    where: { id: leaseId, ...whereContrato(ctx) },
     include: {
       rentChanges: true,
       charges: {
@@ -125,9 +130,9 @@ function isBefore(a: Period, b: Period): boolean {
 }
 
 /** El contrato con su alquiler inicial y los cambios en orden de vigencia. */
-export async function getRentHistory(leaseId: string) {
-  return db.lease.findUnique({
-    where: { id: leaseId },
+export async function getRentHistory(ctx: ContextoGrupo, leaseId: string) {
+  return db.lease.findFirst({
+    where: { id: leaseId, ...whereContrato(ctx) },
     select: {
       id: true,
       status: true,
