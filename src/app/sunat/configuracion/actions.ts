@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireOwner } from "@/lib/auth";
+import { requireGrupo } from "@/lib/auth";
 import { anioSchema, fechaOpcionalSchema, MESES_DEL_ANIO, rucSchema } from "@/lib/sunat-calendario";
 import { guardarRuc, reemplazarVencimientos } from "@/lib/sunat-vencimiento";
 
@@ -11,7 +11,7 @@ export async function saveRuc(
   _estado: ResultadoConfiguracion | null,
   formData: FormData,
 ): Promise<ResultadoConfiguracion> {
-  await requireOwner();
+  await requireGrupo();
 
   const ruc = rucSchema.safeParse(formData.get("ruc"));
   if (!ruc.success) return { ok: false, error: ruc.error.issues[0].message };
@@ -25,7 +25,7 @@ export async function saveVencimientos(
   _estado: ResultadoConfiguracion | null,
   formData: FormData,
 ): Promise<ResultadoConfiguracion> {
-  await requireOwner();
+  await requireGrupo();
 
   const anio = anioSchema.safeParse(formData.get("anio"));
   if (!anio.success) return { ok: false, error: "Anio invalido" };

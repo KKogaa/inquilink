@@ -1,17 +1,19 @@
 import Link from "next/link";
 import { NoAccess } from "@/components/no-access";
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
+import type { ContextoGrupo } from "@/lib/grupo";
 import { listBuildings } from "@/lib/edificios";
 import { BuildingForm } from "./building-forms";
 
 export default async function BuildingsPage() {
+  let ctx: ContextoGrupo;
   try {
-    await requireOwner();
+    ctx = await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return <NoAccess />;
     throw error;
   }
-  const buildings = await listBuildings();
+  const buildings = await listBuildings(ctx);
 
   return (
     <div className="flex flex-col gap-10">

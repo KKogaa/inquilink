@@ -5,7 +5,7 @@ import { createClient } from "@libsql/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/auth", () => ({ requireOwner: vi.fn(), UnauthorizedError: class extends Error {} }));
+vi.mock("@/lib/auth", () => ({ requireGrupo: vi.fn(), UnauthorizedError: class extends Error {} }));
 vi.mock("@/components/payment-form", () => ({ PaymentForm: () => null }));
 // Componente async: renderToStaticMarkup no lo resuelve.
 vi.mock("@/components/aviso-1683", () => ({ Aviso1683: () => null }));
@@ -37,6 +37,15 @@ beforeAll(async () => {
   process.env.DATABASE_URL = url;
   ({ default: Tablero } = await import("../../app/page"));
   ({ db } = await import("../db"));
+  const grupo = await db.grupo.create({ data: { id: "g1", nombre: "Grupo de prueba" } });
+  const { requireGrupo } = await import("@/lib/auth");
+  vi.mocked(requireGrupo).mockResolvedValue({
+    userId: "user_prueba",
+    email: null,
+    grupoId: grupo.id,
+    rol: "OWNER",
+    legado: false,
+  });
 });
 
 afterAll(async () => {
@@ -59,7 +68,7 @@ describe("tablero en el primer arranque", () => {
   });
 
   it("guia a iniciar un contrato cuando no hay contratos activos", async () => {
-    await db.property.create({ data: { id: "p1", name: "Edificio Prueba", address: "Calle 1" } });
+    await db.property.create({ data: { id: "p1", name: "Edificio Prueba", address: "Calle 1", grupoId: "g1" } });
     const html = await abrirTablero();
     expect(html).toContain('href="/contratos/nuevo"');
     expect(html).not.toContain("<table");

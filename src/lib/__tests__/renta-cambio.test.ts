@@ -7,10 +7,10 @@ import { rentaVigente } from "../domain";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-const requireOwner = vi.hoisted(() => vi.fn());
+const requireGrupo = vi.hoisted(() => vi.fn());
 vi.mock("../auth", async () => {
   class UnauthorizedError extends Error {}
-  return { requireOwner, UnauthorizedError };
+  return { requireGrupo, UnauthorizedError };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -74,7 +74,7 @@ beforeEach(async () => {
     currency: "PEN",
     dueDay: 5,
   }));
-  requireOwner.mockReset();
+  requireGrupo.mockReset();
 });
 
 const generate = (...months: number[]) =>
@@ -244,7 +244,7 @@ describe("validaciones", () => {
   });
 
   it("no guarda nada sin acceso", async () => {
-    requireOwner.mockRejectedValue(new UnauthorizedError("No autorizado"));
+    requireGrupo.mockRejectedValue(new UnauthorizedError("No autorizado"));
 
     expect(await change("2027-03", "1200")).toEqual({ error: "No autorizado" });
     expect(await db.rentChange.count()).toBe(0);

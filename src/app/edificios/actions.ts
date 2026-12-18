@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
 import * as edificios from "@/lib/edificios";
+import type { ContextoGrupo } from "@/lib/grupo";
 
 export type BuildingValues = { name: string; address: string; district: string; notes: string };
 
@@ -20,13 +21,13 @@ export async function createBuilding(
   _state: BuildingFormState | null,
   formData: FormData,
 ): Promise<BuildingFormState> {
-  const denied = await ownerError();
-  if (denied) return { ok: false, error: denied, values: valuesFrom(formData) };
+  const acc = await acceso();
+  if ("error" in acc) return { ok: false, error: acc.error, values: valuesFrom(formData) };
 
   const parsed = edificios.buildingSchema.safeParse(valuesFrom(formData));
   if (!parsed.success) return invalid(parsed.error, formData);
 
-  await edificios.createBuilding(parsed.data);
+  await edificios.createBuilding(acc.ctx, parsed.data);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -35,13 +36,13 @@ export async function updateBuilding(
   _state: BuildingFormState | null,
   formData: FormData,
 ): Promise<BuildingFormState> {
-  const denied = await ownerError();
-  if (denied) return { ok: false, error: denied, values: valuesFrom(formData) };
+  const acc = await acceso();
+  if ("error" in acc) return { ok: false, error: acc.error, values: valuesFrom(formData) };
 
   const parsed = edificios.buildingSchema.safeParse(valuesFrom(formData));
   if (!parsed.success) return invalid(parsed.error, formData);
 
-  const saved = await edificios.updateBuilding(String(formData.get("id")), parsed.data);
+  const saved = await edificios.updateBuilding(acc.ctx, String(formData.get("id")), parsed.data);
   if (!saved) return { ok: false, error: "El edificio no existe", values: valuesFrom(formData) };
 
   revalidatePath("/", "layout");
@@ -52,22 +53,21 @@ export async function deleteBuilding(
   _state: BuildingFormState | null,
   formData: FormData,
 ): Promise<BuildingFormState> {
-  const denied = await ownerError();
-  if (denied) return { ok: false, error: denied };
+  const acc = await acceso();
+  if ("error" in acc) return { ok: false, error: acc.error };
 
-  const result = await edificios.deleteBuilding(String(formData.get("id")));
+  const result = await edificios.deleteBuilding(acc.ctx, String(formData.get("id")));
   if (!result.deleted) return { ok: false, error: result.reason };
 
   revalidatePath("/", "layout");
   redirect("/edificios");
 }
 
-async function ownerError(): Promise<string | null> {
+async function acceso(): Promise<{ ctx: ContextoGrupo } | { error: string }> {
   try {
-    await requireOwner();
-    return null;
+    return { ctx: await requireGrupo() };
   } catch (error) {
-    if (error instanceof UnauthorizedError) return error.message;
+    if (error instanceof UnauthorizedError) return { error: error.message };
     throw error;
   }
 }

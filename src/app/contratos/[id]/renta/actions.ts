@@ -2,14 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
 import { recordRentChange, rentChangeSchema, type AffectedCharge } from "@/lib/renta-cambio";
 
 export type RentChangeState = { error: string } | { charges: AffectedCharge[] };
 
 export async function changeRentAction(formData: FormData): Promise<RentChangeState> {
   try {
-    await requireOwner();
+    await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return { error: error.message };
     throw error;

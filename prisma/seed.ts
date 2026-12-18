@@ -1,5 +1,6 @@
 /** Datos de ejemplo para desarrollo: `npm run db:seed`. */
 import { db } from "../src/lib/db";
+import { resolverGrupo } from "../src/lib/grupo";
 import { parseAmountToCents } from "../src/lib/money";
 import { generateRentCharges, startLease } from "../src/lib/queries";
 import { addMonths, currentPeriod } from "../src/lib/period";
@@ -76,8 +77,8 @@ function createUnitWithoutLease(propertyId: string) {
  * el tablero tiene que recordar, porque el inquilino se fue en fecha y hay que
  * devolverle la plata.
  */
-async function seedPastLease() {
-  const property = await db.property.findFirstOrThrow({ orderBy: { name: "asc" } });
+async function seedPastLease(grupoId: string) {
+  const property = await db.property.findFirstOrThrow({ where: { grupoId }, orderBy: { name: "asc" } });
   const unit = await createUnitWithoutLease(property.id);
   const tenant = await db.tenant.create({
     data: {
@@ -117,13 +118,21 @@ async function seedPastLease() {
 }
 
 async function main() {
-  await db.depositMovement.deleteMany();
-  await db.payment.deleteMany();
-  await db.charge.deleteMany();
-  await db.lease.deleteMany();
-  await db.tenant.deleteMany();
-  await db.unit.deleteMany();
-  await db.property.deleteMany();
+  const userId = process.env.SEED_USER_ID;
+  if (!userId) {
+    throw new Error("Define SEED_USER_ID con el id de usuario de Clerk (user_...): el seed carga su grupo personal.");
+  }
+  const { grupoId } = await resolverGrupo(userId, null, null);
+
+  // Solo se limpia el grupo de esa cuenta; los demas grupos no se tocan.
+  const delGrupo = { property: { grupoId } };
+  await db.depositMovement.deleteMany({ where: { lease: { unit: delGrupo } } });
+  await db.payment.deleteMany({ where: { lease: { unit: delGrupo } } });
+  await db.charge.deleteMany({ where: { lease: { unit: delGrupo } } });
+  await db.lease.deleteMany({ where: { unit: delGrupo } });
+  await db.tenant.deleteMany({ where: delGrupo });
+  await db.unit.deleteMany({ where: delGrupo });
+  await db.property.deleteMany({ where: { grupoId } });
 
   const startDate = new Date(Date.UTC(new Date().getFullYear(), 0, 1));
 
@@ -131,6 +140,7 @@ async function main() {
     const property = await db.property.create({
       data: {
         ...building.property,
+        grupoId,
         units: { create: building.units },
         tenants: { create: building.tenants },
       },
@@ -160,7 +170,7 @@ async function main() {
     }
   }
 
-  await seedPastLease();
+  await seedPastLease(grupoId);
 
   const period = currentPeriod();
   await generateRentCharges(addMonths(period, -1));
@@ -168,7 +178,7 @@ async function main() {
 
   // Un pago completo, uno parcial y uno en el otro edificio, para ver los estados.
   const charges = await db.charge.findMany({
-    where: { periodYear: period.year, periodMonth: period.month },
+    where: { periodYear: period.year, periodMonth: period.month, lease: { unit: delGrupo } },
     include: { lease: { include: { unit: true } } },
     orderBy: { amountCents: "desc" },
   });
@@ -194,11 +204,11 @@ async function main() {
   }
 
   const [properties, units, tenants, leases, deposits] = await Promise.all([
-    db.property.count(),
-    db.unit.count(),
-    db.tenant.count(),
-    db.lease.count(),
-    db.depositMovement.count(),
+    db.property.count({ where: { grupoId } }),
+    db.unit.count({ where: delGrupo }),
+    db.tenant.count({ where: delGrupo }),
+    db.lease.count({ where: { unit: delGrupo } }),
+    db.depositMovement.count({ where: { lease: { unit: delGrupo } } }),
   ]);
   console.log(
     `Seed listo: ${properties} edificios, ${units} unidades, ${tenants} inquilinos, ` +

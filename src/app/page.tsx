@@ -5,7 +5,8 @@ import { NoAccess } from "@/components/no-access";
 import { Aviso1683 } from "@/components/aviso-1683";
 import { GuiaArranque } from "@/components/guia-arranque";
 import { contarContratosActivos, etapaArranque, mostrarSoloGuia } from "@/lib/arranque";
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
+import type { ContextoGrupo } from "@/lib/grupo";
 import { DepositMovementForm, MoveOutForm } from "@/components/deposit-forms";
 import { DepositBadge, StatusBadge } from "@/components/status-badge";
 import { PAYMENT_METHOD_LABEL, type PaymentMethod, type Currency } from "@/lib/domain";
@@ -27,10 +28,11 @@ import {
 } from "@/lib/queries";
 
 export default async function DashboardPage({ searchParams }: PageProps<"/">) {
-  // requireOwner redirige a /sign-in si no hay sesion. El unico error que atajamos
+  // requireGrupo redirige a /sign-in si no hay sesion. El unico error que atajamos
   // aqui es el de lista blanca: cualquier otro (incluida la redireccion) debe subir.
+  let ctx: ContextoGrupo;
   try {
-    await requireOwner();
+    ctx = await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return <NoAccess />;
     throw error;
@@ -40,7 +42,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const period = parsePeriodKey(String(periodo ?? "")) ?? currentPeriod();
   const key = periodKey(period);
 
-  const properties = await getProperties();
+  const properties = await getProperties(ctx);
   // Un id desconocido en la URL equivale a "todos", no a una vista vacia.
   const selectedId = properties.some((property) => property.id === edificio)
     ? String(edificio)
@@ -51,7 +53,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
     getLeaseRowsForPeriod(period, scope),
     getRecentPayments(10, scope),
     getDepositRows(scope),
-    contarContratosActivos(),
+    contarContratosActivos(ctx),
   ]);
   const etapa = etapaArranque(properties.length, contratosActivos);
   if (etapa !== "COBRANDO" && mostrarSoloGuia(etapa, Boolean(selectedId), payments.length, deposits.length)) {

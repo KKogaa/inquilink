@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
 import { getLeaseDetail } from "@/lib/contratos";
 import {
   CHARGE_TYPE_LABEL,
@@ -23,7 +23,7 @@ import { RentHistorySection } from "./renta/rent-history";
 
 export default async function LeasePage({ params }: PageProps<"/contratos/[id]">) {
   try {
-    await requireOwner();
+    await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return <p className="text-sm">{error.message}</p>;
     throw error;

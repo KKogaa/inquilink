@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
 import { anioSchema, ultimoDigitoRuc, URL_CRONOGRAMA_SUNAT } from "@/lib/sunat-calendario";
 import { getRuc, getVencimientosDelAnio } from "@/lib/sunat-vencimiento";
 import { RucForm, VencimientosForm } from "./forms";
@@ -8,7 +8,7 @@ export default async function ConfiguracionSunatPage({
   searchParams,
 }: PageProps<"/sunat/configuracion">) {
   try {
-    await requireOwner();
+    await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return <p className="text-sm">{error.message}</p>;
     throw error;

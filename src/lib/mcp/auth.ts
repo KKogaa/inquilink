@@ -1,15 +1,14 @@
 import { clerkClient } from "@clerk/nextjs/server";
 import { isClerkAuthInfo } from "@clerk/mcp-tools/next";
-import { assertEmailPermitido, UnauthorizedError } from "../auth";
+import { assertEmailPermitido, contextoDeCuenta, UnauthorizedError } from "../auth";
+import type { ContextoGrupo } from "../grupo";
 
 /**
- * Equivalente de `requireOwner()` para el endpoint MCP: la identidad sale del token ya
- * verificado por Clerk, nunca de los argumentos de la herramienta, y se aplica la misma
- * lista blanca de correos.
+ * Equivalente de `requireGrupo()` para el endpoint MCP: la identidad sale del token ya
+ * verificado por Clerk, nunca de los argumentos de la herramienta, se aplica la misma lista
+ * blanca de correos y se resuelve el mismo grupo activo que en la web.
  */
-export async function requireOwnerMcp(
-  authInfo: unknown,
-): Promise<{ userId: string; email: string | null }> {
+export async function requireGrupoMcp(authInfo: unknown): Promise<ContextoGrupo> {
   const info = authInfo as Parameters<typeof isClerkAuthInfo>[0];
   if (!isClerkAuthInfo(info)) {
     throw new UnauthorizedError();
@@ -24,5 +23,6 @@ export async function requireOwnerMcp(
   const email = user.primaryEmailAddress?.emailAddress?.toLowerCase() ?? null;
   assertEmailPermitido(email);
 
-  return { userId, email };
+  const nombre = [user.firstName, user.lastName].filter(Boolean).join(" ") || null;
+  return contextoDeCuenta({ userId, email, nombre });
 }

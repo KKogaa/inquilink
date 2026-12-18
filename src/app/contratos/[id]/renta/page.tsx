@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
 import type { Currency } from "@/lib/domain";
 import { formatMoney } from "@/lib/money";
 import { currentRentCents, getRentHistory } from "@/lib/renta-cambio";
@@ -7,7 +7,7 @@ import { RentChangeForm } from "./rent-change-form";
 
 export default async function RentChangePage({ params }: PageProps<"/contratos/[id]/renta">) {
   try {
-    await requireOwner();
+    await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return <p className="text-sm">{error.message}</p>;
     throw error;

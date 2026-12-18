@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-const requireOwnerMcp = vi.fn();
+const requireGrupoMcp = vi.fn();
 const revalidatePath = vi.fn();
-vi.mock("../auth", () => ({ requireOwnerMcp }));
+vi.mock("../auth", () => ({ requireGrupoMcp }));
 vi.mock("next/cache", () => ({ revalidatePath }));
 
 process.env.DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), "inquilink-mcp-")), "test.db")}`;
@@ -19,17 +19,18 @@ const { MAX_CARACTERES_SALIDA } = await import("../config");
 const { db } = await import("../../db");
 
 const propietario = { extra: { userId: "user_1" } };
+const ctxPrueba = { userId: "user_1", email: null, grupoId: "g_user_1", rol: "OWNER", legado: false };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  requireOwnerMcp.mockResolvedValue({ userId: "user_1", email: null });
+  requireGrupoMcp.mockResolvedValue(ctxPrueba);
 });
 
 describe("cuenta no permitida", () => {
   it.each(HERRAMIENTAS.map((def) => [def.nombre, def] as const))(
     "%s responde isError sin tocar la base",
     async (_nombre, def) => {
-      requireOwnerMcp.mockRejectedValue(
+      requireGrupoMcp.mockRejectedValue(
         new UnauthorizedError("Esta cuenta no tiene acceso a Inquilink"),
       );
       const consulta = vi.spyOn(db.property, "findMany");
@@ -80,7 +81,7 @@ describe("escritura con confirmar", () => {
     );
 
     expect(respuesta.isError).toBeUndefined();
-    expect(aplicar).toHaveBeenCalledWith({ monto: "10" });
+    expect(aplicar).toHaveBeenCalledWith({ monto: "10" }, ctxPrueba);
     expect(revalidatePath).toHaveBeenCalledWith("/", "layout");
   });
 

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
 import { leaseEditSchema, updateLeaseTerms } from "@/lib/contrato-editar";
 
 export type LeaseEditState = { error: string; values: Record<string, string> } | null;
@@ -13,7 +13,7 @@ export async function updateLeaseAction(
 ): Promise<LeaseEditState> {
   const values = Object.fromEntries(formData) as Record<string, string>;
   try {
-    await requireOwner();
+    await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return { error: error.message, values };
     throw error;

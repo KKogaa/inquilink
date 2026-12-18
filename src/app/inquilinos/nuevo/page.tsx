@@ -1,13 +1,14 @@
 import { getProperties } from "@/lib/queries";
-import { accessDenied } from "../acceso";
+import { contextoOAcceso } from "../acceso";
 import { TenantForm } from "../tenant-form";
 
 export default async function NewTenantPage({ searchParams }: PageProps<"/inquilinos/nuevo">) {
-  const denied = await accessDenied();
-  if (denied) return denied;
+  const acceso = await contextoOAcceso();
+  if ("denegado" in acceso) return acceso.denegado;
+  const { ctx } = acceso;
 
   const { edificio } = await searchParams;
-  const properties = await getProperties();
+  const properties = await getProperties(ctx);
   const propertyId = properties.find((property) => property.id === edificio)?.id ?? "";
 
   return (

@@ -5,7 +5,7 @@ import { createClient } from "@libsql/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../auth", () => ({ requireOwner: vi.fn(), UnauthorizedError: class extends Error {} }));
+vi.mock("../auth", () => ({ requireGrupo: vi.fn(), UnauthorizedError: class extends Error {} }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const dir = mkdtempSync(join(tmpdir(), "inquilink-test-"));

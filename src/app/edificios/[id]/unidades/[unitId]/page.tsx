@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { NoAccess } from "@/components/no-access";
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
+import type { ContextoGrupo } from "@/lib/grupo";
 import {
   depositHeldCents,
   LEASE_STATUS_LABEL,
@@ -22,15 +23,16 @@ import { MantenimientoUnidad } from "./mantenimiento-unidad";
 export default async function UnitPage({
   params,
 }: PageProps<"/edificios/[id]/unidades/[unitId]">) {
+  let ctx: ContextoGrupo;
   try {
-    await requireOwner();
+    ctx = await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return <NoAccess />;
     throw error;
   }
 
   const { id, unitId } = await params;
-  const detail = await getUnitDetail(id, unitId);
+  const detail = await getUnitDetail(ctx, id, unitId);
   if (!detail) notFound();
 
   const { unit, recentPayments } = detail;

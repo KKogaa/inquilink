@@ -5,10 +5,10 @@ import { createClient } from "@libsql/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CrossPropertyLeaseError, leaseDatesOverlap, LeaseOverlapError } from "../domain";
 
-const requireOwner = vi.hoisted(() => vi.fn());
+const requireGrupo = vi.hoisted(() => vi.fn());
 vi.mock("../auth", async () => {
   class UnauthorizedError extends Error {}
-  return { requireOwner, UnauthorizedError };
+  return { requireGrupo, UnauthorizedError };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -199,7 +199,7 @@ describe("createLeaseAction", () => {
   });
 
   it("no crea nada para una cuenta sin acceso", async () => {
-    requireOwner.mockRejectedValueOnce(new UnauthorizedError("Sin acceso"));
+    requireGrupo.mockRejectedValueOnce(new UnauthorizedError("Sin acceso"));
 
     await expect(createLeaseAction(formData())).resolves.toEqual({ error: "Sin acceso" });
     expect(await countRecords()).toEqual(NOTHING);

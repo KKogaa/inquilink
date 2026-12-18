@@ -43,13 +43,17 @@ Como esta armado:
 - `src/proxy.ts` (antes `middleware.ts`; Next 16 lo renombro) solo adjunta el contexto de
   Clerk. **No protege por ruta**: Clerk marco `createRouteMatcher` como obsoleto porque el
   patron de rutas puede desalinearse de como Next resuelve las peticiones.
-- La proteccion vive en cada recurso: `requireOwner()` (`src/lib/auth.ts`) corre al inicio de
+- La proteccion vive en cada recurso: `requireGrupo()` (`src/lib/auth.ts`) corre al inicio de
   cada pagina y cada Server Action. Hace `auth.protect()` (manda a `/sign-in` si no hay sesion)
   y despues valida la lista blanca. **Toda pagina nueva debe llamarlo**, si no queda publica.
-- `requireOwner()` redirige lanzando un error especial de Next: quien lo llame no debe
+- `requireGrupo()` redirige lanzando un error especial de Next: quien lo llame no debe
   envolverlo en un `catch` generico, solo atajar `UnauthorizedError`.
-- Los datos no estan asociados a un usuario: cualquier cuenta permitida ve todo. Si algun dia
-  entra mas de un propietario, hay que agregar `ownerId` a `Property` y filtrar por el.
+- Los datos pertenecen a un **grupo**: `requireGrupo()` devuelve el `ContextoGrupo` de la cuenta
+  (`userId`, `grupoId`, `rol`) y crea su grupo personal (`g_<userId>`) en el primer ingreso. Cada
+  consulta de `src/lib/` lo recibe como primer parametro y filtra por `Property.grupoId`; una cuenta
+  nunca ve ni modifica edificios de otro grupo. Los edificios anteriores a los grupos
+  (`grupoId` nulo) solo los ve la lista blanca `INQUILINK_ALLOWED_EMAILS`.
+- `pnpm run db:seed` exige `SEED_USER_ID` (id de usuario de Clerk) y carga el grupo personal de esa cuenta.
 
 ## Servidor MCP (Claude)
 
@@ -64,8 +68,8 @@ Como esta armado:
   Sin token valido responde 401 con `WWW-Authenticate` apuntando a
   `/.well-known/oauth-protected-resource/mcp`; `tools/list` tampoco es publico (`discoverable: false`).
 - Cada herramienta pasa por `ejecutarHerramienta` (`src/lib/mcp/registro.ts`), que llama a
-  `requireOwnerMcp()`: lee el usuario del token, carga su correo en Clerk y aplica la misma lista
-  `INQUILINK_ALLOWED_EMAILS` que `requireOwner()`. Una cuenta fuera de la lista recibe error y no toca la base.
+  `requireGrupoMcp()`: lee el usuario del token, carga su correo en Clerk y aplica la misma lista
+  `INQUILINK_ALLOWED_EMAILS` que `requireGrupo()`. Una cuenta fuera de la lista recibe error y no toca la base.
 - Una herramienta nueva se agrega a `HERRAMIENTAS` (`src/lib/mcp/herramientas/index.ts`) con
   `definirLectura` o `definirEscritura`; no se registra sola ni se salta la puerta.
 
@@ -132,7 +136,8 @@ incluyen.
 ## Modelo de datos
 
 ```
-Property (edificio)
+Grupo (+ Membresia: cuenta y rol; Usuario: grupo activo de la cuenta)
+Property (edificio, cuelga de un Grupo)
   ├─ Unit (departamento)
   │    └─ Lease (contrato: unidad + inquilino + alquiler + dia de vencimiento)
   │         ├─ Charge (cargo del mes: alquiler, mantenimiento, mora, ...)
@@ -233,8 +238,8 @@ src/app/page.tsx         tablero de cobranza del mes
 src/app/actions.ts       Server Actions (pagos, cargos, garantia, salida del inquilino)
 src/app/contratos        alta (/contratos/nuevo), detalle (/contratos/[id]) y correccion (/contratos/[id]/editar)
 src/app/sign-in          pantalla de acceso de Clerk
-src/lib/auth.ts          requireOwner(): sesion + lista blanca de correos
-src/lib/mcp/             servidor MCP: requireOwnerMcp, registro de herramientas, config
+src/lib/auth.ts          requireGrupo(): sesion + lista blanca de correos
+src/lib/mcp/             servidor MCP: requireGrupoMcp, registro de herramientas, config
 src/app/mcp              endpoint /mcp (y .well-known/ con los metadatos OAuth)
 src/lib/db.ts            Prisma Client (singleton para dev)
 src/lib/domain.ts        tipos, opciones validas, estado de cobranza y reglas de la garantia

@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-vi.mock("../auth", () => ({ requireOwnerMcp: vi.fn().mockResolvedValue({ userId: "u", email: null }) }));
+vi.mock("../auth", () => ({
+  requireGrupoMcp: vi
+    .fn()
+    .mockResolvedValue({ userId: "u", email: null, grupoId: "g1", rol: "OWNER", legado: false }),
+}));
 
 const dir = mkdtempSync(join(tmpdir(), "inquilink-mcp-"));
 process.env.DATABASE_URL = `file:${join(dir, "test.db")}`;
@@ -24,8 +28,9 @@ beforeAll(async () => {
     await client.executeMultiple(readFileSync(join(migrations, folder, "migration.sql"), "utf8"));
   }
   client.close();
+  await db.grupo.create({ data: { id: "g1", nombre: "Grupo de prueba" } });
   for (const nombre of ["Casa C", "Casa A", "Casa B"]) {
-    await db.property.create({ data: { name: nombre, address: "Calle " + nombre } });
+    await db.property.create({ data: { name: nombre, address: "Calle " + nombre, grupoId: "g1" } });
   }
 });
 

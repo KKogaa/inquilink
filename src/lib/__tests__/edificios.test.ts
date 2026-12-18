@@ -1,41 +1,29 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createClient } from "@libsql/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { ContextoGrupo } from "../grupo";
+import { crearBaseDePrueba } from "./aislamiento/helpers/base-de-prueba";
 
-const dir = mkdtempSync(join(tmpdir(), "inquilink-"));
-const url = `file:${join(dir, "test.db")}`;
-
+let base: Awaited<ReturnType<typeof crearBaseDePrueba>>;
 let edificios: typeof import("../edificios");
 let db: typeof import("../db").db;
+let ctx: ContextoGrupo;
 
 beforeAll(async () => {
-  const client = createClient({ url });
-  const migrations = "prisma/migrations";
-  const names = readdirSync(migrations, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
-  await client.executeMultiple(
-    names.map((name) => readFileSync(join(migrations, name, "migration.sql"), "utf8")).join("\n"),
-  );
-  client.close();
-
-  process.env.DATABASE_URL = url;
+  base = await crearBaseDePrueba();
   edificios = await import("../edificios");
   ({ db } = await import("../db"));
+  const grupo = await db.grupo.create({ data: { nombre: "Grupo de prueba" } });
+  ctx = { userId: "user_prueba", email: null, grupoId: grupo.id, rol: "OWNER", legado: false };
 });
 
 afterAll(async () => {
   await db.$disconnect();
-  rmSync(dir, { recursive: true, force: true });
+  await base.cerrar();
 });
 
 const datos = { name: "Edificio Prueba", address: "Calle Falsa 123", district: "", notes: "" };
 
 async function nuevoEdificio() {
-  return db.property.create({ data: { name: "Edificio Prueba", address: "Calle Falsa 123" } });
+  return db.property.create({ data: { grupoId: ctx.grupoId, name: "Edificio Prueba", address: "Calle Falsa 123" } });
 }
 
 describe("buildingSchema", () => {
@@ -59,16 +47,16 @@ describe("buildingSchema", () => {
 
 describe("edificios", () => {
   it("crea y edita un edificio", async () => {
-    await edificios.createBuilding(edificios.buildingSchema.parse({ ...datos, name: "Torre Alta" }));
-    const [created] = await edificios.listBuildings();
+    await edificios.createBuilding(ctx, edificios.buildingSchema.parse({ ...datos, name: "Torre Alta" }));
+    const [created] = await edificios.listBuildings(ctx);
 
-    const saved = await edificios.updateBuilding(
+    const saved = await edificios.updateBuilding(ctx, 
       created.id,
       edificios.buildingSchema.parse({ ...datos, district: "Lince", notes: "Portero" }),
     );
 
     expect(saved).toBe(true);
-    expect(await edificios.getBuilding(created.id)).toMatchObject({
+    expect(await edificios.getBuilding(ctx, created.id)).toMatchObject({
       name: "Edificio Prueba",
       district: "Lince",
       notes: "Portero",
@@ -76,7 +64,7 @@ describe("edificios", () => {
   });
 
   it("informa cuando se edita un edificio que no existe", async () => {
-    expect(await edificios.updateBuilding("no-existe", edificios.buildingSchema.parse(datos))).toBe(
+    expect(await edificios.updateBuilding(ctx, "no-existe", edificios.buildingSchema.parse(datos))).toBe(
       false,
     );
   });
@@ -84,8 +72,8 @@ describe("edificios", () => {
   it("borra un edificio vacio", async () => {
     const { id } = await nuevoEdificio();
 
-    expect(await edificios.deleteBuilding(id)).toEqual({ deleted: true });
-    expect(await edificios.getBuilding(id)).toBeNull();
+    expect(await edificios.deleteBuilding(ctx, id)).toEqual({ deleted: true });
+    expect(await edificios.getBuilding(ctx, id)).toBeNull();
   });
 
   it.each([
@@ -93,19 +81,20 @@ describe("edificios", () => {
     ["inquilinos", { tenants: { create: { fullName: "Persona" } } }, "0 unidad(es), 1 inquilino(s)"],
   ])("no borra un edificio con %s", async (_caso, hijos, motivo) => {
     const { id } = await db.property.create({
-      data: { name: "Ocupado", address: "Av. Prueba 1", ...hijos },
+      data: { grupoId: ctx.grupoId, name: "Ocupado", address: "Av. Prueba 1", ...hijos },
     });
 
-    expect(await edificios.deleteBuilding(id)).toMatchObject({
+    expect(await edificios.deleteBuilding(ctx, id)).toMatchObject({
       deleted: false,
       reason: expect.stringContaining(motivo),
     });
-    expect(await edificios.getBuilding(id)).not.toBeNull();
+    expect(await edificios.getBuilding(ctx, id)).not.toBeNull();
   });
 
   it("no borra un edificio con contratos ni sus datos", async () => {
     const { id } = await db.property.create({
       data: {
+        grupoId: ctx.grupoId,
         name: "Alquilado",
         address: "Av. Prueba 2",
         units: { create: { label: "201" } },
@@ -119,7 +108,7 @@ describe("edificios", () => {
       data: { unitId: unit.id, tenantId: tenant.id, startDate: new Date(), rentCents: 100000 },
     });
 
-    expect(await edificios.deleteBuilding(id)).toMatchObject({
+    expect(await edificios.deleteBuilding(ctx, id)).toMatchObject({
       deleted: false,
       reason: expect.stringContaining("1 contrato(s)"),
     });

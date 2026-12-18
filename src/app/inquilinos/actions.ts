@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
 import { tenantSchema } from "@/lib/domain";
 import { createTenant, deleteTenant, updateTenant, type TenantResult } from "@/lib/tenants";
 
@@ -64,7 +64,7 @@ async function save(
 
 async function denialReason(): Promise<string | null> {
   try {
-    await requireOwner();
+    await requireGrupo();
     return null;
   } catch (error) {
     if (error instanceof UnauthorizedError) return error.message;

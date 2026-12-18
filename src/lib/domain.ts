@@ -2,6 +2,7 @@ import { z } from "zod";
 import { formatDate, type Period } from "./period";
 
 export const CURRENCIES = ["PEN", "USD"] as const;
+export const ROLES = ["OWNER", "COLABORADOR"] as const;
 export const DOC_TYPES = ["DNI", "CE", "PASAPORTE", "RUC"] as const;
 export const LEASE_STATUSES = ["ACTIVE", "ENDED", "PENDING"] as const;
 export const CHARGE_TYPES = ["RENT", "MAINTENANCE", "UTILITIES", "LATE_FEE", "OTHER"] as const;
@@ -12,6 +13,7 @@ export const PAYMENT_METHODS = ["CASH", "TRANSFER", "YAPE", "PLIN", "DEPOSIT", "
 export const DEPOSIT_MOVEMENT_TYPES = ["RECEIVED", "REFUNDED", "RETAINED"] as const;
 
 export type Currency = (typeof CURRENCIES)[number];
+export type Rol = (typeof ROLES)[number];
 export type DocType = (typeof DOC_TYPES)[number];
 export type LeaseStatus = (typeof LEASE_STATUSES)[number];
 export type ChargeType = (typeof CHARGE_TYPES)[number];
@@ -19,6 +21,7 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export type DepositMovementType = (typeof DEPOSIT_MOVEMENT_TYPES)[number];
 
 export const currencySchema = z.enum(CURRENCIES);
+export const rolSchema = z.enum(ROLES);
 export const docTypeSchema = z.enum(DOC_TYPES);
 export const leaseStatusSchema = z.enum(LEASE_STATUSES);
 export const chargeTypeSchema = z.enum(CHARGE_TYPES);
@@ -48,6 +51,11 @@ export function chargeStatus(
   if (paidCents > 0) return "PARTIAL";
   return "PENDING";
 }
+
+export const ROL_LABELS: Record<Rol, string> = {
+  OWNER: "Propietario",
+  COLABORADOR: "Colaborador",
+};
 
 export const LEASE_STATUS_LABEL: Record<LeaseStatus, string> = {
   ACTIVE: "Activo",

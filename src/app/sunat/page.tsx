@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
+import type { ContextoGrupo } from "@/lib/grupo";
 import { formatMoney } from "@/lib/money";
 import { formatPeriod, parsePeriodKey, periodKey } from "@/lib/period";
 import { getProperties } from "@/lib/queries";
@@ -8,8 +9,9 @@ import { periodoAPagar } from "@/lib/sunat-pago";
 import { PagoSeccion, TarjetaMensual } from "./pago-seccion";
 
 export default async function SunatPage({ searchParams }: PageProps<"/sunat">) {
+  let ctx: ContextoGrupo;
   try {
-    await requireOwner();
+    ctx = await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return <p>{error.message}</p>;
     throw error;
@@ -19,7 +21,7 @@ export default async function SunatPage({ searchParams }: PageProps<"/sunat">) {
   const period = parsePeriodKey(String(periodo ?? "")) ?? periodoAPagar(new Date());
   const key = periodKey(period);
 
-  const properties = await getProperties();
+  const properties = await getProperties(ctx);
   const selectedId = properties.find((property) => property.id === edificio)?.id;
   const monedas = await rentaRecibidaPorMes(period.year, period.month, { propertyId: selectedId });
 

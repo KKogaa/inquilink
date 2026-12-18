@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { requireOwner, UnauthorizedError } from "@/lib/auth";
+import { requireGrupo, UnauthorizedError } from "@/lib/auth";
+import type { ContextoGrupo } from "@/lib/grupo";
 import { formatMoney } from "@/lib/money";
 import { currentPeriod, formatPeriod } from "@/lib/period";
 import { getProperties } from "@/lib/queries";
@@ -9,8 +10,9 @@ import { ESTADO_FILA_ANUAL_LABELS } from "@/lib/sunat-anual";
 import { getResumenSunatAnual } from "@/lib/sunat-anual-queries";
 
 export default async function SunatAnualPage({ searchParams }: PageProps<"/sunat/anual">) {
+  let ctx: ContextoGrupo;
   try {
-    await requireOwner();
+    ctx = await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return <p>{error.message}</p>;
     throw error;
@@ -19,7 +21,7 @@ export default async function SunatAnualPage({ searchParams }: PageProps<"/sunat
   const { anio, edificio } = await searchParams;
   const year = anioSchema.safeParse(anio).data ?? currentPeriod().year;
 
-  const properties = await getProperties();
+  const properties = await getProperties(ctx);
   const selectedId = properties.find((property) => property.id === edificio)?.id;
   const monedas = await getResumenSunatAnual(year, { propertyId: selectedId });
 
