@@ -34,6 +34,38 @@ export function listUnits(propertyId: string) {
   return db.unit.findMany({ where: { propertyId }, orderBy: { label: "asc" } });
 }
 
+/** La unidad con sus contratos (el mas reciente primero) y sus ultimos pagos; null si no es de ese edificio. */
+export async function getUnitDetail(propertyId: string, unitId: string) {
+  const unit = await db.unit.findFirst({
+    where: { id: unitId, propertyId },
+    include: {
+      property: { select: { id: true, name: true } },
+      leases: {
+        orderBy: { startDate: "desc" },
+        include: {
+          tenant: { select: { id: true, fullName: true } },
+          rentChanges: true,
+          depositMovements: true,
+        },
+      },
+    },
+  });
+  if (!unit) return null;
+
+  const recentPayments = await db.payment.findMany({
+    where: { lease: { unitId } },
+    orderBy: { paidAt: "desc" },
+    take: RECENT_PAYMENTS,
+    include: { lease: { select: { tenant: { select: { fullName: true } } } } },
+  });
+
+  return { unit, recentPayments };
+}
+
+export type UnitDetail = NonNullable<Awaited<ReturnType<typeof getUnitDetail>>>;
+
+const RECENT_PAYMENTS = 6;
+
 export function createUnit(propertyId: string, data: UnitInput): Promise<UnitResult> {
   return saveUnit(() => db.unit.create({ data: { propertyId, ...data } }));
 }
