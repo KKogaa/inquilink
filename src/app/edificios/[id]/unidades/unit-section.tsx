@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { listUnits } from "@/lib/unidades";
 import { DeleteUnitForm, UnitForm } from "./unit-forms";
 
@@ -19,6 +20,12 @@ export async function UnitSection({ propertyId }: { propertyId: string }) {
                   <span className="font-medium">{unit.label}</span>
                   <span className="text-black/60 dark:text-white/60">{describe(unit)}</span>
                 </summary>
+                <Link
+                  href={`/edificios/${propertyId}/unidades/${unit.id}`}
+                  className="mt-2 inline-block text-sm underline"
+                >
+                  Ver unidad
+                </Link>
                 <div className="mt-3 flex flex-col gap-3">
                   <UnitForm
                     propertyId={propertyId}

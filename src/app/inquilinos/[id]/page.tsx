@@ -96,7 +96,14 @@ function LeaseHistory({ lease }: { lease: Lease }) {
   return (
     <section className="flex flex-col gap-4 border-t border-black/10 pt-6 dark:border-white/15">
       <div>
-        <h2 className="text-lg font-medium">{lease.unit.label}</h2>
+        <h2 className="text-lg font-medium">
+          <Link
+            href={`/edificios/${lease.unit.propertyId}/unidades/${lease.unit.id}`}
+            className="underline"
+          >
+            {lease.unit.label}
+          </Link>
+        </h2>
         <p className="text-sm text-black/60 dark:text-white/60">
           {LEASE_STATUS_LABEL[lease.status as LeaseStatus]} · {formatDate(lease.startDate)} —{" "}
           {lease.endDate ? formatDate(lease.endDate) : "sin fecha de fin"} · Alquiler{" "}

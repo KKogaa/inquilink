@@ -154,4 +154,50 @@ describe("unidades", () => {
     expect(await unidades.updateUnit("no-existe", datos())).toMatchObject({ ok: false });
     expect(await unidades.deleteUnit("no-existe")).toMatchObject({ ok: false });
   });
+
+  describe("getUnitDetail", () => {
+    async function unidadConContratos() {
+      const building = await nuevoEdificio();
+      await unidades.createUnit(building.id, datos());
+      const [unit] = await unidades.listUnits(building.id);
+      const tenant = await db.tenant.create({
+        data: { propertyId: building.id, fullName: "Inquilino Prueba", docNumber: "00000000" },
+      });
+      const lease = (startDate: string, status: string) =>
+        db.lease.create({
+          data: { unitId: unit.id, tenantId: tenant.id, startDate: new Date(startDate), rentCents: 100000, status },
+        });
+      return { building, unit, antiguo: await lease("2024-01-01", "ENDED"), vigente: await lease("2025-06-01", "ACTIVE") };
+    }
+
+    it("lista los contratos del mas reciente al mas antiguo y solo 6 pagos, los ultimos", async () => {
+      const { building, unit, antiguo, vigente } = await unidadConContratos();
+      for (let day = 1; day <= 8; day++) {
+        await db.payment.create({
+          data: {
+            leaseId: day % 2 ? antiguo.id : vigente.id,
+            amountCents: day * 100,
+            currency: day % 2 ? "USD" : "PEN",
+            paidAt: new Date(`2025-07-${String(day).padStart(2, "0")}`),
+            method: "CASH",
+          },
+        });
+      }
+
+      const detail = await unidades.getUnitDetail(building.id, unit.id);
+
+      expect(detail?.unit.leases.map((lease) => lease.id)).toEqual([vigente.id, antiguo.id]);
+      expect(detail?.recentPayments.map((payment) => payment.amountCents)).toEqual([
+        800, 700, 600, 500, 400, 300,
+      ]);
+    });
+
+    it("devuelve null si la unidad es de otro edificio o no existe", async () => {
+      const { unit } = await unidadConContratos();
+      const otro = await nuevoEdificio();
+
+      expect(await unidades.getUnitDetail(otro.id, unit.id)).toBeNull();
+      expect(await unidades.getUnitDetail(otro.id, "no-existe")).toBeNull();
+    });
+  });
 });

@@ -53,7 +53,13 @@ export default async function LeasePage({ params }: PageProps<"/contratos/[id]">
     <div className="flex flex-col gap-8">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">
-          {lease.unit.label} — {lease.tenant.fullName}
+          <Link
+            href={`/edificios/${lease.unit.propertyId}/unidades/${lease.unit.id}`}
+            className="underline"
+          >
+            {lease.unit.label}
+          </Link>{" "}
+          — {lease.tenant.fullName}
         </h1>
         <p className="text-sm text-black/60 dark:text-white/60">{lease.unit.property.name}</p>
         <Link href={`/contratos/${lease.id}/editar`} className="text-sm underline">
