@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
+import { rentaVigente, type Currency, type RentTerms } from "./domain";
+import { currentPeriod, type Period } from "./period";
+import type { PropertyScope } from "./queries";
 
 const textoOpcional = z
   .string()
@@ -65,6 +68,65 @@ export async function getUnitDetail(propertyId: string, unitId: string) {
 export type UnitDetail = NonNullable<Awaited<ReturnType<typeof getUnitDetail>>>;
 
 const RECENT_PAYMENTS = 6;
+
+export type OcupacionUnidad =
+  | { estado: "OCUPADA"; tenantName: string; rentCents: number; currency: Currency; dueDay: number }
+  | { estado: "VACANTE"; desde: Period | null; ultimaRentaCents: number | null; currency: Currency | null };
+
+type ContratoOcupacion = RentTerms & {
+  status: string;
+  currency: string;
+  dueDay: number;
+  endDate: Date | null;
+  movedOutAt: Date | null;
+  tenant: { fullName: string };
+};
+
+function periodoDe(date: Date): Period {
+  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 };
+}
+
+function finDe(lease: ContratoOcupacion): Date | null {
+  return lease.movedOutAt ?? lease.endDate;
+}
+
+/** Ocupada si hay un contrato ACTIVE; si no, vacante desde el fin del ultimo contrato (si lo hubo). */
+export function ocupacionDe(leases: ContratoOcupacion[], hoy: Period = currentPeriod()): OcupacionUnidad {
+  const activo = leases.find((lease) => lease.status === "ACTIVE");
+  if (activo) {
+    return {
+      estado: "OCUPADA",
+      tenantName: activo.tenant.fullName,
+      rentCents: rentaVigente(activo, hoy),
+      currency: activo.currency as Currency,
+      dueDay: activo.dueDay,
+    };
+  }
+
+  const [ultimo] = leases
+    .filter((lease) => lease.status !== "PENDING" && finDe(lease))
+    .sort((a, b) => finDe(b)!.getTime() - finDe(a)!.getTime());
+  if (!ultimo) return { estado: "VACANTE", desde: null, ultimaRentaCents: null, currency: null };
+
+  const desde = periodoDe(finDe(ultimo)!);
+  return {
+    estado: "VACANTE",
+    desde,
+    ultimaRentaCents: rentaVigente(ultimo, desde),
+    currency: ultimo.currency as Currency,
+  };
+}
+
+/** Unidades del edificio en orden natural (2, 10, 101) con su ocupacion derivada de los contratos. */
+export async function listUnitsWithOccupancy({ propertyId }: PropertyScope) {
+  const units = await db.unit.findMany({
+    where: { propertyId },
+    include: { leases: { include: { tenant: { select: { fullName: true } }, rentChanges: true } } },
+  });
+  return units
+    .map(({ leases, ...unit }) => ({ ...unit, ocupacion: ocupacionDe(leases) }))
+    .sort((a, b) => a.label.localeCompare(b.label, "es", { numeric: true }));
+}
 
 export function createUnit(propertyId: string, data: UnitInput): Promise<UnitResult> {
   return saveUnit(() => db.unit.create({ data: { propertyId, ...data } }));

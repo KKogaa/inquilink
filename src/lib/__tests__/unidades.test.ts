@@ -201,3 +201,73 @@ describe("unidades", () => {
     });
   });
 });
+
+describe("listUnitsWithOccupancy", () => {
+  const fecha = (iso: string) => new Date(`${iso}T00:00:00Z`);
+
+  async function contrato(propertyId: string, unitId: string, datos: Record<string, unknown>) {
+    const tenant = await db.tenant.create({ data: { propertyId, fullName: "Rosa Quispe" } });
+    return db.lease.create({
+      data: { unitId, tenantId: tenant.id, startDate: fecha("2025-01-01"), rentCents: 180000, ...datos },
+    });
+  }
+
+  it("distingue ocupada, vacante con historial y vacante sin historial, en orden natural", async () => {
+    const edificio = await nuevoEdificio();
+    const [u2, u10, u101, u404] = await Promise.all(
+      ["2", "10", "101", "404"].map((label) =>
+        db.unit.create({ data: { propertyId: edificio.id, label } }),
+      ),
+    );
+    await contrato(edificio.id, u101.id, { status: "ACTIVE", dueDay: 5, currency: "USD", rentCents: 50000 });
+    await contrato(edificio.id, u404.id, { status: "ENDED", endDate: fecha("2026-08-31") });
+
+    const unidades = await unidades_(edificio.id);
+    expect(unidades.map((unit) => unit.label)).toEqual(["2", "10", "101", "404"]);
+    expect(unidades.map((unit) => unit.id)).toEqual([u2.id, u10.id, u101.id, u404.id]);
+    expect(unidades[0].ocupacion).toEqual({ estado: "VACANTE", desde: null, ultimaRentaCents: null, currency: null });
+    expect(unidades[2].ocupacion).toEqual({
+      estado: "OCUPADA",
+      tenantName: "Rosa Quispe",
+      rentCents: 50000,
+      currency: "USD",
+      dueDay: 5,
+    });
+    expect(unidades[3].ocupacion).toEqual({
+      estado: "VACANTE",
+      desde: { year: 2026, month: 8 },
+      ultimaRentaCents: 180000,
+      currency: "PEN",
+    });
+  });
+
+  it("usa la fecha de salida real y el ultimo contrato cuando hay varios", async () => {
+    const edificio = await nuevoEdificio();
+    const unit = await db.unit.create({ data: { propertyId: edificio.id, label: "1" } });
+    await contrato(edificio.id, unit.id, { status: "ENDED", endDate: fecha("2025-12-31"), rentCents: 100000 });
+    await contrato(edificio.id, unit.id, {
+      status: "ENDED",
+      endDate: fecha("2026-06-30"),
+      movedOutAt: fecha("2026-05-20"),
+      rentCents: 150000,
+    });
+
+    const [fila] = await unidades_(edificio.id);
+    expect(fila.ocupacion).toMatchObject({ desde: { year: 2026, month: 5 }, ultimaRentaCents: 150000 });
+  });
+
+  it("no mezcla unidades de otros edificios", async () => {
+    const [a, b] = [await nuevoEdificio(), await nuevoEdificio()];
+    await db.unit.create({ data: { propertyId: a.id, label: "A" } });
+    await db.unit.create({ data: { propertyId: b.id, label: "B" } });
+    expect((await unidades_(a.id)).map((unit) => unit.label)).toEqual(["A"]);
+  });
+
+  it("devuelve lista vacia si el edificio no tiene unidades", async () => {
+    expect(await unidades_((await nuevoEdificio()).id)).toEqual([]);
+  });
+
+  function unidades_(propertyId: string) {
+    return unidades.listUnitsWithOccupancy({ propertyId });
+  }
+});
