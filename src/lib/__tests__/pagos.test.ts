@@ -4,8 +4,11 @@ import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ContextoGrupo } from "@/lib/grupo";
+import { crearCtxDePrueba } from "./aislamiento/helpers/ctx-de-prueba";
 
-vi.mock("../auth", () => ({ requireGrupo: vi.fn(), UnauthorizedError: class extends Error {} }));
+const sesion = vi.hoisted(() => ({ ctx: null as unknown }));
+vi.mock("../auth", () => ({ requireGrupo: async () => sesion.ctx, UnauthorizedError: class extends Error {} }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const dir = mkdtempSync(join(tmpdir(), "inquilink-test-"));
@@ -19,6 +22,8 @@ const { default: LeasePage } = await import("../../app/contratos/[id]/page");
 
 const march = { year: 2027, month: 3 };
 
+let ctx: ContextoGrupo;
+
 beforeAll(async () => {
   const client = createClient({ url: process.env.DATABASE_URL! });
   const migrations = join(process.cwd(), "prisma/migrations");
@@ -30,6 +35,8 @@ beforeAll(async () => {
     await client.executeMultiple(readFileSync(join(migrations, folder, "migration.sql"), "utf8"));
   }
   client.close();
+  ctx = await crearCtxDePrueba(db);
+  sesion.ctx = ctx;
 });
 
 afterAll(async () => {
@@ -42,6 +49,7 @@ beforeEach(async () => {
   await db.property.deleteMany();
   await db.property.create({
     data: {
+      grupoId: ctx.grupoId,
       id: "p",
       name: "Edificio",
       address: "Calle 1",
@@ -69,11 +77,11 @@ function pay(currency: string, month = "2027-03") {
   return registerPayment(formData);
 }
 
-const marchRow = async () => (await getLeaseRowsForPeriod(march))[0];
+const marchRow = async () => (await getLeaseRowsForPeriod(ctx, march))[0];
 
 describe("moneda del pago", () => {
   it("rechaza un pago en otra moneda que la del cargo y no guarda nada", async () => {
-    await generateRentCharges(march);
+    await generateRentCharges(ctx, march);
 
     const result = await pay("PEN");
 
@@ -89,8 +97,8 @@ describe("moneda del pago", () => {
   });
 
   it("no cuenta pagos ya guardados en otra moneda", async () => {
-    await generateRentCharges({ year: 2027, month: 1 });
-    await generateRentCharges(march);
+    await generateRentCharges(ctx, { year: 2027, month: 1 });
+    await generateRentCharges(ctx, march);
     const charges = await db.charge.findMany();
     await db.payment.createMany({
       data: charges.map((charge) => ({
@@ -104,7 +112,7 @@ describe("moneda del pago", () => {
     await db.lease.update({ where: { id: "l" }, data: { advanceCents: 50000 } });
 
     expect(await marchRow()).toMatchObject({ paidCents: 0 });
-    expect((await getDepositRows())[0]).toMatchObject({ debtCents: 100000, advancePaidCents: 0 });
+    expect((await getDepositRows(ctx))[0]).toMatchObject({ debtCents: 100000, advancePaidCents: 0 });
     const page = await LeasePage({ params: Promise.resolve({ id: "l" }), searchParams: Promise.resolve({}) });
     const html = renderToStaticMarkup(page);
     expect(html).toMatch(/Pagado USD\s0\.00/);
@@ -116,7 +124,7 @@ describe("pago anterior al cargo", () => {
   it("se enlaza al generar el cargo de su mes", async () => {
     await pay("USD");
 
-    await generateRentCharges(march);
+    await generateRentCharges(ctx, march);
 
     expect(await marchRow()).toMatchObject({ paidCents: 50000, status: "PAID" });
   });
@@ -134,7 +142,7 @@ describe("pago anterior al cargo", () => {
       },
     });
 
-    await generateRentCharges(march);
+    await generateRentCharges(ctx, march);
 
     expect(await db.payment.count({ where: { chargeId: null } })).toBe(2);
     expect(await marchRow()).toMatchObject({ paidCents: 0 });

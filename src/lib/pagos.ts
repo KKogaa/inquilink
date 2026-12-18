@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { whereContrato, type ContextoGrupo } from "@/lib/grupo";
 import { currencySchema, paymentMethodSchema, type Resultado } from "@/lib/domain";
 import { parseAmountToCents } from "@/lib/money";
 import { parsePeriodKey } from "@/lib/period";
@@ -38,7 +39,10 @@ export type PagoPreparado = {
 };
 
 /** Valida el monto y la moneda y busca el cargo de alquiler del periodo; no escribe. */
-export async function prepararPago(input: PagoInput): Promise<Resultado<PagoPreparado>> {
+export async function prepararPago(
+  ctx: ContextoGrupo,
+  input: PagoInput,
+): Promise<Resultado<PagoPreparado>> {
   const { leaseId, paidAt, amount, currency, method, reference, period } = input;
 
   let amountCents: number;
@@ -47,6 +51,12 @@ export async function prepararPago(input: PagoInput): Promise<Resultado<PagoPrep
   } catch (error) {
     return { ok: false, error: (error as Error).message };
   }
+
+  const lease = await db.lease.findFirst({
+    where: { id: leaseId, ...whereContrato(ctx) },
+    select: { currency: true },
+  });
+  if (!lease) return { ok: false, error: "El contrato no existe" };
 
   // El pago se imputa al cargo de alquiler del periodo, si ya existe.
   const charge = await db.charge.findUnique({
@@ -60,9 +70,7 @@ export async function prepararPago(input: PagoInput): Promise<Resultado<PagoPrep
     },
   });
 
-  const expected =
-    charge ??
-    (await db.lease.findUniqueOrThrow({ where: { id: leaseId }, select: { currency: true } }));
+  const expected = charge ?? lease;
   if (expected.currency !== currency) {
     const origen = charge ? "El cargo de ese mes" : "El contrato";
     return { ok: false, error: `${origen} esta en ${expected.currency}: registra el pago en esa moneda` };
@@ -84,7 +92,21 @@ export async function prepararPago(input: PagoInput): Promise<Resultado<PagoPrep
   };
 }
 
-export async function guardarPago(pago: PagoPreparado): Promise<void> {
+/** Falso (sin escribir) si el contrato o el cargo no son del grupo. */
+export async function guardarPago(ctx: ContextoGrupo, pago: PagoPreparado): Promise<boolean> {
+  const lease = await db.lease.findFirst({
+    where: { id: pago.leaseId, ...whereContrato(ctx) },
+    select: { id: true },
+  });
+  if (!lease) return false;
+  if (pago.chargeId) {
+    const charge = await db.charge.findFirst({
+      where: { id: pago.chargeId, leaseId: lease.id },
+      select: { id: true },
+    });
+    if (!charge) return false;
+  }
+
   await db.payment.create({
     data: {
       leaseId: pago.leaseId,
@@ -98,4 +120,5 @@ export async function guardarPago(pago: PagoPreparado): Promise<void> {
       reference: pago.reference,
     },
   });
+  return true;
 }

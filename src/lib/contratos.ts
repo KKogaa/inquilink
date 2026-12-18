@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { db } from "./db";
+import { whereContrato, whereEdificio, type ContextoGrupo } from "./grupo";
 import { currencySchema, paymentMethodSchema } from "./domain";
 import { parseAmountToCents } from "./money";
 
@@ -56,8 +57,9 @@ export const newLeaseSchema = z
     advanceCents: advance,
   }));
 
-export async function getLeaseFormOptions() {
+export async function getLeaseFormOptions(ctx: ContextoGrupo) {
   return db.property.findMany({
+    where: whereEdificio(ctx),
     orderBy: { name: "asc" },
     select: {
       id: true,
@@ -68,9 +70,9 @@ export async function getLeaseFormOptions() {
   });
 }
 
-export async function getLeaseDetail(id: string) {
-  return db.lease.findUnique({
-    where: { id },
+export async function getLeaseDetail(ctx: ContextoGrupo, id: string) {
+  return db.lease.findFirst({
+    where: { id, ...whereContrato(ctx) },
     include: {
       unit: { include: { property: true } },
       tenant: true,

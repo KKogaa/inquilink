@@ -26,9 +26,10 @@ import { contextoOAcceso } from "../acceso";
 export default async function TenantHistoryPage({ params }: PageProps<"/inquilinos/[id]">) {
   const acceso = await contextoOAcceso();
   if ("denegado" in acceso) return acceso.denegado;
+  const { ctx } = acceso;
 
   const { id } = await params;
-  const history = await getTenantHistory(id);
+  const history = await getTenantHistory(ctx, id);
   if (!history) notFound();
 
   const { tenant, otherRecords } = history;

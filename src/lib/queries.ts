@@ -1,6 +1,6 @@
 import type { Charge, Prisma } from "@/generated/prisma/client";
 import { db } from "./db";
-import { whereEdificio, type ContextoGrupo, type PropertyScope } from "./grupo";
+import { whereContrato, whereEdificio, whereInquilino, wherePago, whereUnidad, type ContextoGrupo, type PropertyScope } from "./grupo";
 import {
   assertSameProperty,
   chargePaidCents,
@@ -10,6 +10,7 @@ import {
   depositState,
   leaseDatesOverlap,
   LeaseOverlapError,
+  RecursoNoExisteError,
   rentaVigente,
   type ChargeStatus,
   type ChargeType,
@@ -37,6 +38,7 @@ export type LeaseRow = {
 
 /** Cargos del periodo con lo pagado, un renglon por contrato activo. */
 export async function getLeaseRowsForPeriod(
+  ctx: ContextoGrupo,
   period: Period,
   scope: PropertyScope = {},
   today = new Date(),
@@ -44,7 +46,7 @@ export async function getLeaseRowsForPeriod(
   const leases = await db.lease.findMany({
     where: {
       status: "ACTIVE",
-      ...(scope.propertyId ? { unit: { propertyId: scope.propertyId } } : {}),
+      ...whereContrato(ctx, scope),
     },
     include: {
       unit: { include: { property: true } },
@@ -90,10 +92,14 @@ export async function getProperties(ctx: ContextoGrupo) {
   });
 }
 
-export async function getRecentPayments(limit = 10, scope: PropertyScope = {}) {
+export async function getRecentPayments(
+  ctx: ContextoGrupo,
+  limit = 10,
+  scope: PropertyScope = {},
+) {
   return db.payment.findMany({
     take: limit,
-    where: scope.propertyId ? { lease: { unit: { propertyId: scope.propertyId } } } : {},
+    where: wherePago(ctx, scope),
     orderBy: { paidAt: "desc" },
     include: {
       lease: { include: { tenant: true, unit: { include: { property: true } } } },
@@ -106,6 +112,7 @@ export async function getRecentPayments(limit = 10, scope: PropertyScope = {}) {
  * Es idempotente: el unico [leaseId, type, periodo] evita duplicados.
  */
 export async function generateRentCharges(
+  ctx: ContextoGrupo,
   period: Period,
   scope: PropertyScope = {},
 ): Promise<number> {
@@ -116,8 +123,10 @@ export async function generateRentCharges(
     where: {
       status: "ACTIVE",
       startDate: { lte: periodEnd },
-      OR: [{ endDate: null }, { endDate: { gte: periodStart } }],
-      ...(scope.propertyId ? { unit: { propertyId: scope.propertyId } } : {}),
+      AND: [
+        { OR: [{ endDate: null }, { endDate: { gte: periodStart } }] },
+        whereContrato(ctx, scope),
+      ],
     },
     include: { rentChanges: true },
   });
@@ -177,10 +186,11 @@ async function imputarPagosAdelantados(tx: Prisma.TransactionClient, charges: Ch
  * la base no puede expresar esa regla, asi que vive aqui y todo alta debe pasar por esta funcion.
  */
 export async function createLease(
+  ctx: ContextoGrupo,
   input: NewLease,
   tx?: Prisma.TransactionClient,
 ): ReturnType<typeof insertLease> {
-  return tx ? insertLease(input, tx) : db.$transaction((own) => insertLease(input, own));
+  return tx ? insertLease(ctx, input, tx) : db.$transaction((own) => insertLease(ctx, input, own));
 }
 
 type NewLease = {
@@ -198,15 +208,17 @@ type NewLease = {
   notes?: string | null;
 };
 
-async function insertLease(input: NewLease, tx: Prisma.TransactionClient) {
-  const unit = await tx.unit.findUniqueOrThrow({
-    where: { id: input.unitId },
+async function insertLease(ctx: ContextoGrupo, input: NewLease, tx: Prisma.TransactionClient) {
+  const unit = await tx.unit.findFirst({
+    where: { id: input.unitId, ...whereUnidad(ctx) },
     select: { propertyId: true },
   });
-  const tenant = await tx.tenant.findUniqueOrThrow({
-    where: { id: input.tenantId },
+  if (!unit) throw new RecursoNoExisteError("La unidad no existe");
+  const tenant = await tx.tenant.findFirst({
+    where: { id: input.tenantId, ...whereInquilino(ctx) },
     select: { propertyId: true },
   });
+  if (!tenant) throw new RecursoNoExisteError("El inquilino no existe");
 
   assertSameProperty(unit.propertyId, tenant.propertyId);
 
@@ -242,8 +254,8 @@ async function insertLease(input: NewLease, tx: Prisma.TransactionClient) {
  * ledger de custodia y el mes por adelantado se registra como pago del alquiler
  * del primer periodo, que es lo que realmente es.
  */
-export async function startLease(input: LeaseStart) {
-  return db.$transaction((tx) => signLease(input, tx));
+export async function startLease(ctx: ContextoGrupo, input: LeaseStart) {
+  return db.$transaction((tx) => signLease(ctx, input, tx));
 }
 
 type LeaseStart = NewLease & {
@@ -253,8 +265,8 @@ type LeaseStart = NewLease & {
   method?: string;
 };
 
-async function signLease(input: LeaseStart, tx: Prisma.TransactionClient) {
-  const lease = await createLease(input, tx);
+async function signLease(ctx: ContextoGrupo, input: LeaseStart, tx: Prisma.TransactionClient) {
+  const lease = await createLease(ctx, input, tx);
   const period = { year: input.startDate.getUTCFullYear(), month: input.startDate.getUTCMonth() + 1 };
   const method = input.method ?? "TRANSFER";
 
@@ -335,11 +347,14 @@ export type DepositRow = {
  * Garantias y mes adelantado por contrato. Incluye los contratos terminados que
  * todavia tienen saldo en custodia: son justamente los que hay que devolver.
  */
-export async function getDepositRows(scope: PropertyScope = {}): Promise<DepositRow[]> {
+export async function getDepositRows(
+  ctx: ContextoGrupo,
+  scope: PropertyScope = {},
+): Promise<DepositRow[]> {
   const leases = await db.lease.findMany({
     where: {
       status: { in: ["ACTIVE", "PENDING", "ENDED"] },
-      ...(scope.propertyId ? { unit: { propertyId: scope.propertyId } } : {}),
+      ...whereContrato(ctx, scope),
     },
     include: {
       unit: { include: { property: true } },

@@ -23,7 +23,7 @@ describe.each(Object.entries(CASOS_AISLAMIENTO))("%s", (_clave, caso) => {
   it("B con ids de A no ve ni cambia nada de A", async () => {
     const { a, b } = mundo;
     const antes = await huellaDeGrupo(db, a.ids.grupo);
-    const resultado = await caso.ejecutar(b.ctx, { edificio: a.ids.edificio, unidad: a.ids.unidad }, mundo);
+    const resultado = await caso.ejecutar(b.ctx, a.ids, mundo);
 
     expect(caso.rechazo(resultado, mundo)).toBe(true);
     const texto = JSON.stringify(resultado) ?? "";
@@ -35,14 +35,14 @@ describe.each(Object.entries(CASOS_AISLAMIENTO))("%s", (_clave, caso) => {
   it("un id ajeno responde igual que uno inexistente", async () => {
     if (!caso.igualAlDesconocido) return;
     const { a, b } = mundo;
-    const ajeno = await caso.ejecutar(b.ctx, { edificio: a.ids.edificio, unidad: a.ids.unidad }, mundo);
-    const inexistente = await caso.ejecutar(b.ctx, { edificio: "no-existe", unidad: "no-existe" }, mundo);
+    const ajeno = await caso.ejecutar(b.ctx, a.ids, mundo);
+    const inexistente = await caso.ejecutar(b.ctx, Object.fromEntries(Object.keys(a.ids).map((k) => [k, "no-existe"])) as typeof a.ids, mundo);
     expect(JSON.stringify(ajeno)).toBe(JSON.stringify(inexistente));
   });
 
   it("control positivo: A si lo logra sobre sus propios ids", async () => {
     const { a } = mundo;
-    const resultado = await caso.ejecutar(a.ctx, { edificio: a.ids.edificio, unidad: a.ids.unidad }, mundo);
+    const resultado = await caso.ejecutar(a.ctx, a.ids, mundo);
     expect(caso.exito(resultado, mundo)).toBe(true);
   });
 });

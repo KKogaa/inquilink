@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { ContextoGrupo } from "@/lib/grupo";
+import { crearCtxDePrueba } from "./aislamiento/helpers/ctx-de-prueba";
 
 const dir = mkdtempSync(join(tmpdir(), "inquilink-"));
 const url = `file:${join(dir, "test.db")}`;
@@ -14,6 +16,8 @@ const { leaseEditSchema, updateLeaseTerms } = await import("../contrato-editar")
 
 const MIGRATIONS = join(process.cwd(), "prisma/migrations");
 
+let ctx: ContextoGrupo;
+
 beforeAll(async () => {
   const client = createClient({ url });
   const sql = readdirSync(MIGRATIONS, { withFileTypes: true })
@@ -22,8 +26,9 @@ beforeAll(async () => {
     .join("\n");
   await client.executeMultiple(sql);
   client.close();
+  ctx = await crearCtxDePrueba(db);
 
-  await db.property.create({ data: { id: "p", name: "P", address: "Calle 1" } });
+  await db.property.create({ data: { grupoId: ctx.grupoId, id: "p", name: "P", address: "Calle 1" } });
   await db.tenant.create({ data: { id: "t", propertyId: "p", fullName: "Ana" } });
 });
 
@@ -39,7 +44,7 @@ async function lease(unit: string, startDate: string, endDate: string | null = n
     create: { id: unit, propertyId: "p", label: unit },
     update: {},
   });
-  return createLease({
+  return createLease(ctx, {
     unitId: unit,
     tenantId: "t",
     startDate: new Date(startDate),
@@ -67,7 +72,7 @@ describe("edicion de contrato", () => {
   it("guarda fin, vencimiento, preaviso, firma y notas", async () => {
     const { id } = await lease("101", "2026-01-01");
 
-    expect(await updateLeaseTerms(id, edit())).toEqual({ ok: true });
+    expect(await updateLeaseTerms(ctx, id, edit())).toEqual({ ok: true });
     expect(await stored(id)).toMatchObject({
       endDate: new Date("2027-12-31"),
       signedAt: new Date("2025-12-20"),
@@ -76,7 +81,7 @@ describe("edicion de contrato", () => {
       notes: "Incluye cochera",
     });
 
-    await updateLeaseTerms(id, edit({ endDate: "", signedAt: "", notes: " " }));
+    await updateLeaseTerms(ctx, id, edit({ endDate: "", signedAt: "", notes: " " }));
     expect(await stored(id)).toMatchObject({ endDate: null, signedAt: null, notes: null });
   });
 
@@ -88,7 +93,7 @@ describe("edicion de contrato", () => {
   it("rechaza un fin anterior al inicio sin guardar nada", async () => {
     const { id } = await lease("102", "2026-03-01");
 
-    expect(await updateLeaseTerms(id, edit({ endDate: "2026-02-28" }))).toEqual({
+    expect(await updateLeaseTerms(ctx, id, edit({ endDate: "2026-02-28" }))).toEqual({
       ok: false,
       error: "La fecha de fin no puede ser anterior a la de inicio",
     });
@@ -99,17 +104,17 @@ describe("edicion de contrato", () => {
     const { id } = await lease("103", "2026-01-01", "2026-06-30");
     await lease("103", "2026-07-01");
 
-    const result = await updateLeaseTerms(id, edit({ endDate: "2026-07-01" }));
+    const result = await updateLeaseTerms(ctx, id, edit({ endDate: "2026-07-01" }));
     expect(result).toMatchObject({ ok: false, error: expect.stringContaining("contrato activo") });
     expect((await stored(id)).endDate).toEqual(new Date("2026-06-30"));
   });
 
   it("aplica el nuevo vencimiento solo a los cargos generados despues", async () => {
     const { id } = await lease("104", "2026-01-01");
-    await generateRentCharges({ year: 2026, month: 1 });
-    await updateLeaseTerms(id, edit({ dueDay: "20" }));
-    await generateRentCharges({ year: 2026, month: 1 });
-    await generateRentCharges({ year: 2026, month: 2 });
+    await generateRentCharges(ctx, { year: 2026, month: 1 });
+    await updateLeaseTerms(ctx, id, edit({ dueDay: "20" }));
+    await generateRentCharges(ctx, { year: 2026, month: 1 });
+    await generateRentCharges(ctx, { year: 2026, month: 2 });
 
     const charges = await db.charge.findMany({
       where: { leaseId: id },

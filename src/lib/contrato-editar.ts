@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { dateSchema, dueDaySchema } from "./contratos";
 import { db } from "./db";
+import { whereContrato, type ContextoGrupo } from "./grupo";
 import { leaseDatesOverlap, LeaseOverlapError } from "./domain";
 
 const optionalDateSchema = (message: string) =>
@@ -30,9 +31,13 @@ export type LeaseEdit = z.infer<typeof leaseEditSchema>;
 
 export type LeaseEditResult = { ok: true } | { ok: false; error: string };
 
-export async function updateLeaseTerms(id: string, input: LeaseEdit): Promise<LeaseEditResult> {
+export async function updateLeaseTerms(
+  ctx: ContextoGrupo,
+  id: string,
+  input: LeaseEdit,
+): Promise<LeaseEditResult> {
   return db.$transaction(async (tx) => {
-    const lease = await tx.lease.findUnique({ where: { id } });
+    const lease = await tx.lease.findFirst({ where: { id, ...whereContrato(ctx) } });
     if (!lease) return { ok: false, error: "El contrato no existe" };
 
     if (input.endDate && input.endDate < lease.startDate) {
@@ -54,7 +59,11 @@ export async function updateLeaseTerms(id: string, input: LeaseEdit): Promise<Le
       return { ok: false, error: error.message };
     }
 
-    await tx.lease.update({ where: { id }, data: input });
+    const { count } = await tx.lease.updateMany({
+      where: { id, ...whereContrato(ctx) },
+      data: input,
+    });
+    if (count === 0) return { ok: false, error: "El contrato no existe" };
     return { ok: true };
   });
 }

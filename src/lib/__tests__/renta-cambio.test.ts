@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ContextoGrupo } from "@/lib/grupo";
+import { crearCtxDePrueba } from "./aislamiento/helpers/ctx-de-prueba";
 import { rentaVigente } from "../domain";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -34,6 +36,8 @@ const { UnauthorizedError } = await import("../auth");
 
 const day = (iso: string) => new Date(iso);
 
+let ctx: ContextoGrupo;
+
 beforeAll(async () => {
   const client = createClient({ url: process.env.DATABASE_URL! });
   const migrations = join(process.cwd(), "prisma/migrations");
@@ -45,6 +49,7 @@ beforeAll(async () => {
     await client.executeMultiple(readFileSync(join(migrations, folder, "migration.sql"), "utf8"));
   }
   client.close();
+  ctx = await crearCtxDePrueba(db);
 });
 
 afterAll(async () => {
@@ -58,6 +63,7 @@ beforeEach(async () => {
   await db.lease.deleteMany();
   const property = await db.property.create({
     data: {
+      grupoId: ctx.grupoId,
       name: "Edificio A",
       address: "Calle 1",
       units: { create: { label: "101" } },
@@ -65,7 +71,7 @@ beforeEach(async () => {
     },
     include: { units: true, tenants: true },
   });
-  ({ id: leaseId } = await startLease({
+  ({ id: leaseId } = await startLease(ctx, {
     unitId: property.units[0].id,
     tenantId: property.tenants[0].id,
     startDate: day("2027-01-15"),
@@ -75,10 +81,11 @@ beforeEach(async () => {
     dueDay: 5,
   }));
   requireGrupo.mockReset();
+  requireGrupo.mockResolvedValue(ctx);
 });
 
 const generate = (...months: number[]) =>
-  Promise.all(months.map((month) => generateRentCharges({ year: 2027, month })));
+  Promise.all(months.map((month) => generateRentCharges(ctx, { year: 2027, month })));
 
 async function amounts() {
   const charges = await db.charge.findMany({ where: { leaseId }, orderBy: { periodMonth: "asc" } });
@@ -119,7 +126,7 @@ describe("cambio de alquiler a mitad del contrato", () => {
     await generate(3, 4);
 
     expect(await amounts()).toEqual([[2, 100000], [3, 120050], [4, 120050]]);
-    const [row] = await getLeaseRowsForPeriod({ year: 2027, month: 5 });
+    const [row] = await getLeaseRowsForPeriod(ctx, { year: 2027, month: 5 });
     expect(row.chargedCents).toBe(120050);
   });
 
@@ -179,7 +186,7 @@ describe("historial y alquiler vigente", () => {
     await expect(change("2027-06", "1500")).rejects.toThrow(saved());
     await expect(change("2027-03", "1200")).rejects.toThrow(saved());
 
-    const history = (await getRentHistory(leaseId))!;
+    const history = (await getRentHistory(ctx, leaseId))!;
     const html = renderToStaticMarkup(createElement(RentHistorySection, { history }));
 
     expect(html).toMatch(/enero 2027 \(inicial\).*1,000\.00.*marzo 2027.*1,200\.00.*junio 2027.*1,500\.00/);

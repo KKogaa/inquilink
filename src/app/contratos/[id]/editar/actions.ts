@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import type { ContextoGrupo } from "@/lib/grupo";
 import { requireGrupo, UnauthorizedError } from "@/lib/auth";
 import { leaseEditSchema, updateLeaseTerms } from "@/lib/contrato-editar";
 
@@ -12,8 +13,9 @@ export async function updateLeaseAction(
   formData: FormData,
 ): Promise<LeaseEditState> {
   const values = Object.fromEntries(formData) as Record<string, string>;
+  let ctx: ContextoGrupo;
   try {
-    await requireGrupo();
+    ctx = await requireGrupo();
   } catch (error) {
     if (error instanceof UnauthorizedError) return { error: error.message, values };
     throw error;
@@ -25,7 +27,7 @@ export async function updateLeaseAction(
   }
 
   const id = String(formData.get("id") ?? "");
-  const result = await updateLeaseTerms(id, parsed.data);
+  const result = await updateLeaseTerms(ctx, id, parsed.data);
   if (!result.ok) return { error: result.error, values };
 
   revalidatePath("/");

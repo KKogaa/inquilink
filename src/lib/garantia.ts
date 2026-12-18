@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { whereContrato, type ContextoGrupo } from "@/lib/grupo";
 import {
   depositHeldCents,
   depositMovementTypeSchema,
@@ -33,6 +34,7 @@ export type MovimientoGarantiaPreparado = {
 
 /** Valida monto, contrato y custodia disponible; no escribe. */
 export async function prepararMovimientoGarantia(
+  ctx: ContextoGrupo,
   input: MovimientoGarantiaInput,
 ): Promise<Resultado<MovimientoGarantiaPreparado>> {
   const { leaseId, type, occurredAt, amount, method, reference, reason } = input;
@@ -45,8 +47,8 @@ export async function prepararMovimientoGarantia(
   }
   if (amountCents <= 0) return { ok: false, error: "El monto debe ser mayor a cero" };
 
-  const lease = await db.lease.findUnique({
-    where: { id: leaseId },
+  const lease = await db.lease.findFirst({
+    where: { id: leaseId, ...whereContrato(ctx) },
     include: { depositMovements: true },
   });
   if (!lease) return { ok: false, error: "El contrato no existe" };
@@ -74,7 +76,17 @@ export async function prepararMovimientoGarantia(
   };
 }
 
-export async function guardarMovimientoGarantia(movimiento: MovimientoGarantiaPreparado): Promise<void> {
+/** Falso (sin escribir) si el contrato no es del grupo. */
+export async function guardarMovimientoGarantia(
+  ctx: ContextoGrupo,
+  movimiento: MovimientoGarantiaPreparado,
+): Promise<boolean> {
+  const lease = await db.lease.findFirst({
+    where: { id: movimiento.leaseId, ...whereContrato(ctx) },
+    select: { id: true },
+  });
+  if (!lease) return false;
+
   await db.depositMovement.create({
     data: {
       leaseId: movimiento.leaseId,
@@ -87,4 +99,5 @@ export async function guardarMovimientoGarantia(movimiento: MovimientoGarantiaPr
       reason: movimiento.reason,
     },
   });
+  return true;
 }

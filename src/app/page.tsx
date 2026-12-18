@@ -50,9 +50,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const scope = { propertyId: selectedId };
 
   const [rows, payments, deposits, contratosActivos] = await Promise.all([
-    getLeaseRowsForPeriod(period, scope),
-    getRecentPayments(10, scope),
-    getDepositRows(scope),
+    getLeaseRowsForPeriod(ctx, period, scope),
+    getRecentPayments(ctx, 10, scope),
+    getDepositRows(ctx, scope),
     contarContratosActivos(ctx),
   ]);
   const etapa = etapaArranque(properties.length, contratosActivos);

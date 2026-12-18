@@ -3,7 +3,7 @@ import { CASOS_SUNAT } from "./casos-sunat";
 import type { Mundo } from "./dos-grupos";
 
 /** Ids que se le pasan a la funcion: los del otro grupo, o inventados para comparar la respuesta. */
-export type IdsCaso = { edificio: string; unidad: string };
+export type IdsCaso = Mundo["ids"];
 
 export type Caso = {
   /** Llama a la funcion como `ctx` sobre `ids`; las listas ignoran los ids. */
@@ -17,11 +17,42 @@ export type Caso = {
 };
 
 const datosEdificio = { name: "Edificio de prueba", address: "Calle 1", district: null, notes: null };
+const datosInquilino = (fullName: string, docNumber: string) => ({
+  fullName,
+  docType: "DNI" as const,
+  docNumber,
+  phone: "",
+  email: "",
+  notes: "",
+});
+
+const terminosContrato = (ids: IdsCaso) => ({
+  unitId: ids.unidad,
+  tenantId: ids.inquilino,
+  startDate: new Date("2026-03-01"),
+  rentCents: 100000,
+  currency: "PEN" as const,
+  dueDay: 5,
+});
+
+/** Un alta que falla devuelve "Clase: mensaje"; la que prospera, "ok". */
+async function resultadoDeAlta(alta: () => Promise<unknown>): Promise<string> {
+  try {
+    await alta();
+    return "ok";
+  } catch (error) {
+    const { name, constructor } = error as Error;
+    const clase = constructor.name === "Error" ? name : constructor.name;
+    return clase === "LeaseOverlapError" ? clase : `${clase}: ${(error as Error).message}`;
+  }
+}
+
 const datosUnidad = { label: "CASO-1", floor: null, bedrooms: null, area: null, notes: null };
 
 const datosMasivo = { desde: 9, hasta: 9, porPiso: 1 };
 
 const comoJson = (valor: unknown) => JSON.stringify(valor);
+const contiene = (valor: unknown, id: string) => (JSON.stringify(valor) ?? "").includes(id);
 
 /** Clave: "archivo#funcion", igual que las que detecta estatico.test.ts. */
 export const CASOS_AISLAMIENTO: Record<string, Caso> = {
@@ -156,6 +187,252 @@ export const CASOS_AISLAMIENTO: Record<string, Caso> = {
       const ids = (r as { id: string }[]).map((e) => e.id);
       return ids.includes(a.ids.edificio) && !ids.includes(b.ids.edificio);
     },
+  },
+  "tenants.ts#getTenantRosters": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/tenants")).getTenantRosters(ctx, { propertyId: ids.edificio });
+    },
+    rechazo: (r) => (r as unknown[]).length === 0,
+    exito: (r, { a }) => contiene(r, a.ids.inquilino),
+    igualAlDesconocido: true,
+  },
+  "tenants.ts#getTenant": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/tenants")).getTenant(ctx, ids.inquilino);
+    },
+    rechazo: (r) => r === null,
+    exito: (r, { a }) => (r as { id: string } | null)?.id === a.ids.inquilino,
+    igualAlDesconocido: true,
+  },
+  "tenants.ts#createTenant": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/tenants")).createTenant(ctx, ids.edificio, datosInquilino("Nuevo", "87654321"));
+    },
+    rechazo: (r) => comoJson(r) === comoJson({ ok: false, error: "El edificio no existe" }),
+    exito: (r) => comoJson(r) === comoJson({ ok: true }),
+    igualAlDesconocido: true,
+  },
+  "tenants.ts#updateTenant": {
+    async ejecutar(ctx, ids, { a }) {
+      return (await import("@/lib/tenants")).updateTenant(ctx, ids.inquilino, datosInquilino(`Inquilino ${a.marca}`, "11112222"));
+    },
+    rechazo: (r) => comoJson(r) === comoJson({ ok: false, error: "El inquilino no existe" }),
+    exito: (r) => comoJson(r) === comoJson({ ok: true }),
+    igualAlDesconocido: true,
+  },
+  "tenants.ts#deleteTenant": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/tenants")).deleteTenant(ctx, ids.inquilino);
+    },
+    rechazo: (r) => comoJson(r) === comoJson({ ok: false, error: "El inquilino no existe" }),
+    // A tiene un contrato: no se borra, pero la respuesta prueba que lo encontro.
+    exito: (r) => (r as { error?: string }).error === "No se puede eliminar: el inquilino tiene contratos",
+    igualAlDesconocido: true,
+  },
+  "inquilino-historial.ts#getTenantHistory": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/inquilino-historial")).getTenantHistory(ctx, ids.inquilino);
+    },
+    rechazo: (r) => r === null,
+    exito: (r, { a }) => contiene(r, a.ids.contrato),
+    igualAlDesconocido: true,
+  },
+  "contratos.ts#getLeaseFormOptions": {
+    async ejecutar(ctx) {
+      return (await import("@/lib/contratos")).getLeaseFormOptions(ctx);
+    },
+    rechazo: (r, { b }) => contiene(r, b.ids.unidad) && contiene(r, b.ids.inquilino),
+    exito: (r, { a }) => contiene(r, a.ids.unidad) && contiene(r, a.ids.inquilino),
+  },
+  "contratos.ts#getLeaseDetail": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/contratos")).getLeaseDetail(ctx, ids.contrato);
+    },
+    rechazo: (r) => r === null,
+    exito: (r, { a }) => (r as { id: string } | null)?.id === a.ids.contrato,
+    igualAlDesconocido: true,
+  },
+  "contrato-editar.ts#updateLeaseTerms": {
+    async ejecutar(ctx, ids, { a }) {
+      return (await import("@/lib/contrato-editar")).updateLeaseTerms(ctx, ids.contrato, {
+        endDate: null,
+        signedAt: null,
+        dueDay: 5,
+        noticeDays: 30,
+        notes: a.marca,
+      });
+    },
+    rechazo: (r) => comoJson(r) === comoJson({ ok: false, error: "El contrato no existe" }),
+    exito: (r) => comoJson(r) === comoJson({ ok: true }),
+    igualAlDesconocido: true,
+  },
+  "renta-cambio.ts#recordRentChange": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/renta-cambio")).recordRentChange(ctx, {
+        leaseId: ids.contrato,
+        period: { year: 2030, month: 1 },
+        rent: 170000,
+      });
+    },
+    rechazo: (r) => comoJson(r) === comoJson({ status: "error", error: "El contrato no existe" }),
+    exito: (r) => comoJson(r) === comoJson({ status: "saved" }),
+    igualAlDesconocido: true,
+  },
+  "renta-cambio.ts#getRentHistory": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/renta-cambio")).getRentHistory(ctx, ids.contrato);
+    },
+    rechazo: (r) => r === null,
+    exito: (r, { a }) => (r as { id: string } | null)?.id === a.ids.contrato,
+    igualAlDesconocido: true,
+  },
+  "pagos.ts#prepararPago": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/pagos")).prepararPago(ctx, {
+        leaseId: ids.contrato,
+        paidAt: "2026-01-03",
+        amount: "100",
+        currency: "PEN",
+        method: "CASH",
+        period: { year: 2026, month: 1 },
+      });
+    },
+    rechazo: (r) => comoJson(r) === comoJson({ ok: false, error: "El contrato no existe" }),
+    exito: (r) => (r as { ok: boolean }).ok === true,
+    igualAlDesconocido: true,
+  },
+  "pagos.ts#guardarPago": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/pagos")).guardarPago(ctx, {
+        leaseId: ids.contrato,
+        chargeId: ids.cargo,
+        periodYear: 2026,
+        periodMonth: 1,
+        paidAt: "2026-01-03",
+        amountCents: 100,
+        currency: "PEN",
+        method: "CASH",
+        reference: null,
+      });
+    },
+    rechazo: (r) => r === false,
+    exito: (r) => r === true,
+    igualAlDesconocido: true,
+  },
+  "garantia.ts#prepararMovimientoGarantia": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/garantia")).prepararMovimientoGarantia(ctx, {
+        leaseId: ids.contrato,
+        type: "RECEIVED",
+        occurredAt: "2026-01-02",
+        amount: "100",
+        method: "CASH",
+      });
+    },
+    rechazo: (r) => comoJson(r) === comoJson({ ok: false, error: "El contrato no existe" }),
+    exito: (r) => (r as { ok: boolean }).ok === true,
+    igualAlDesconocido: true,
+  },
+  "garantia.ts#guardarMovimientoGarantia": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/garantia")).guardarMovimientoGarantia(ctx, {
+        leaseId: ids.contrato,
+        type: "RECEIVED",
+        occurredAt: "2026-01-02",
+        amountCents: 100,
+        currency: "PEN",
+        method: "CASH",
+        reference: null,
+        reason: null,
+      });
+    },
+    rechazo: (r) => r === false,
+    exito: (r) => r === true,
+    igualAlDesconocido: true,
+  },
+  "salida.ts#prepararSalida": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/salida")).prepararSalida(ctx, { leaseId: ids.contrato, movedOutAt: "2026-12-01" });
+    },
+    rechazo: (r) => comoJson(r) === comoJson({ ok: false, error: "El contrato no existe" }),
+    exito: (r) => (r as { ok: boolean }).ok === true,
+    igualAlDesconocido: true,
+  },
+  "salida.ts#guardarSalida": {
+    async ejecutar(ctx, ids) {
+      const { guardarSalida } = await import("@/lib/salida");
+      const guardado = await guardarSalida(ctx, {
+        leaseId: ids.contrato,
+        movedOutAt: "2026-12-01",
+        noticeGivenAt: null,
+        endDate: new Date("2026-12-01"),
+      });
+      if (guardado) {
+        // El control positivo termina el contrato de A: se reabre para los casos siguientes.
+        const { db } = await import("@/lib/db");
+        await db.lease.update({
+          where: { id: ids.contrato },
+          data: { status: "ACTIVE", movedOutAt: null, endDate: null },
+        });
+      }
+      return guardado;
+    },
+    rechazo: (r) => r === false,
+    exito: (r) => r === true,
+    igualAlDesconocido: true,
+  },
+  "queries.ts#getLeaseRowsForPeriod": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/queries")).getLeaseRowsForPeriod(ctx, { year: 2026, month: 1 }, { propertyId: ids.edificio });
+    },
+    rechazo: (r) => (r as unknown[]).length === 0,
+    exito: (r, { a }) => contiene(r, a.ids.contrato),
+    igualAlDesconocido: true,
+  },
+  "queries.ts#getRecentPayments": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/queries")).getRecentPayments(ctx, 10, { propertyId: ids.edificio });
+    },
+    rechazo: (r) => (r as unknown[]).length === 0,
+    exito: (r, { a }) => contiene(r, a.ids.pago),
+    igualAlDesconocido: true,
+  },
+  "queries.ts#generateRentCharges": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/queries")).generateRentCharges(ctx, { year: 2026, month: 2 }, { propertyId: ids.edificio });
+    },
+    rechazo: (r) => r === 0,
+    exito: (r) => r === 1,
+    igualAlDesconocido: true,
+  },
+  "queries.ts#createLease": {
+    async ejecutar(ctx, ids) {
+      return resultadoDeAlta(() => import("@/lib/queries").then((q) => q.createLease(ctx, terminosContrato(ids))));
+    },
+    rechazo: (r) => comoJson(r) === comoJson("RecursoNoExisteError: La unidad no existe"),
+    // La unidad de A ya esta ocupada: el cruce de fechas prueba que la unidad y el inquilino si se encontraron.
+    exito: (r) => r === "LeaseOverlapError",
+    igualAlDesconocido: true,
+  },
+  "queries.ts#startLease": {
+    async ejecutar(ctx, ids) {
+      return resultadoDeAlta(() =>
+        import("@/lib/queries").then((q) =>
+          q.startLease(ctx, { ...terminosContrato(ids), signedAt: new Date("2026-01-01"), depositReceived: true, advancePaid: true }),
+        ),
+      );
+    },
+    rechazo: (r) => comoJson(r) === comoJson("RecursoNoExisteError: La unidad no existe"),
+    exito: (r) => r === "LeaseOverlapError",
+    igualAlDesconocido: true,
+  },
+  "queries.ts#getDepositRows": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/queries")).getDepositRows(ctx, { propertyId: ids.edificio });
+    },
+    rechazo: (r) => (r as unknown[]).length === 0,
+    exito: (r, { a }) => contiene(r, a.ids.contrato),
+    igualAlDesconocido: true,
   },
   ...CASOS_SUNAT,
   "arranque.ts#contarContratosActivos": {

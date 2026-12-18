@@ -275,6 +275,9 @@ export function leaseDatesOverlap(a: LeaseDates, b: LeaseDates): boolean {
   );
 }
 
+/** Un id de unidad o inquilino que no existe, o que es de otro grupo: la respuesta es la misma. */
+export class RecursoNoExisteError extends Error {}
+
 export class LeaseOverlapError extends Error {
   constructor(existing: LeaseDates & { tenantName: string }) {
     const until = existing.endDate ? `al ${formatDate(existing.endDate)}` : "sin fecha de fin";

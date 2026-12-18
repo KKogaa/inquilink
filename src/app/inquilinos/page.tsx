@@ -12,7 +12,7 @@ export default async function TenantsPage({ searchParams }: PageProps<"/inquilin
   const { edificio } = await searchParams;
   const properties = await getProperties(ctx);
   const selectedId = properties.find((property) => property.id === edificio)?.id;
-  const rosters = await getTenantRosters({ propertyId: selectedId });
+  const rosters = await getTenantRosters(ctx, { propertyId: selectedId });
   const newHref = selectedId ? `/inquilinos/nuevo?edificio=${selectedId}` : "/inquilinos/nuevo";
 
   return (

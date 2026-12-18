@@ -1,10 +1,11 @@
 import { db } from "./db";
+import { whereInquilino, type ContextoGrupo } from "./grupo";
 import { chargePaidCents, depositHeldCents, type Currency } from "./domain";
 import { hoyEnLima } from "./sunat-pago";
 
-export async function getTenantHistory(id: string) {
-  const tenant = await db.tenant.findUnique({
-    where: { id },
+export async function getTenantHistory(ctx: ContextoGrupo, id: string) {
+  const tenant = await db.tenant.findFirst({
+    where: { id, ...whereInquilino(ctx) },
     include: {
       property: true,
       leases: {
@@ -26,7 +27,12 @@ export async function getTenantHistory(id: string) {
 
   const otherRecords = tenant.docNumber
     ? await db.tenant.findMany({
-        where: { id: { not: tenant.id }, docType: tenant.docType, docNumber: tenant.docNumber },
+        where: {
+          id: { not: tenant.id },
+          docType: tenant.docType,
+          docNumber: tenant.docNumber,
+          ...whereInquilino(ctx),
+        },
         include: { property: true },
         orderBy: { property: { name: "asc" } },
       })

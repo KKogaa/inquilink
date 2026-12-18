@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { ContextoGrupo } from "@/lib/grupo";
+import { crearCtxDePrueba } from "./aislamiento/helpers/ctx-de-prueba";
 import { tenantSchema, type TenantInput } from "../domain";
 
 const dir = mkdtempSync(join(tmpdir(), "inquilink-"));
@@ -14,6 +16,8 @@ const { createTenant, deleteTenant, getTenantRosters, updateTenant } = await imp
 
 const MIGRATIONS = join(process.cwd(), "prisma/migrations");
 
+let ctx: ContextoGrupo;
+
 beforeAll(async () => {
   const client = createClient({ url });
   const sql = readdirSync(MIGRATIONS, { withFileTypes: true })
@@ -22,11 +26,12 @@ beforeAll(async () => {
     .join("\n");
   await client.executeMultiple(sql);
   client.close();
+  ctx = await crearCtxDePrueba(db);
 
   await db.property.createMany({
     data: [
-      { id: "a", name: "A", address: "Calle 1" },
-      { id: "b", name: "B", address: "Calle 2" },
+      { id: "a", grupoId: ctx.grupoId, name: "A", address: "Calle 1" },
+      { id: "b", grupoId: ctx.grupoId, name: "B", address: "Calle 2" },
     ],
   });
 });
@@ -65,38 +70,38 @@ describe("formato de documento", () => {
 
 describe("padron por edificio", () => {
   it("rechaza el documento repetido en el edificio y lo admite en otro", async () => {
-    expect(await createTenant("a", tenant())).toEqual({ ok: true });
-    expect(await createTenant("a", tenant())).toEqual({
+    expect(await createTenant(ctx, "a", tenant())).toEqual({ ok: true });
+    expect(await createTenant(ctx, "a", tenant())).toEqual({
       ok: false,
       error: "Ya existe un inquilino con ese documento en este edificio",
     });
-    expect(await createTenant("b", tenant())).toEqual({ ok: true });
+    expect(await createTenant(ctx, "b", tenant())).toEqual({ ok: true });
 
-    const [roster] = await getTenantRosters({ propertyId: "a" });
+    const [roster] = await getTenantRosters(ctx, { propertyId: "a" });
     expect(roster?.tenants).toHaveLength(1);
   });
 
   it("no deja editar un documento hasta chocar con otro", async () => {
-    await createTenant("a", tenant({ docNumber: "22222222" }));
+    await createTenant(ctx, "a", tenant({ docNumber: "22222222" }));
     const second = await db.tenant.findFirstOrThrow({ where: { docNumber: "22222222" } });
 
-    expect((await updateTenant(second.id, tenant())).ok).toBe(false);
-    expect((await updateTenant(second.id, tenant({ docNumber: "33333333" }))).ok).toBe(true);
+    expect((await updateTenant(ctx, second.id, tenant())).ok).toBe(false);
+    expect((await updateTenant(ctx, second.id, tenant({ docNumber: "33333333" }))).ok).toBe(true);
   });
 
   it("informa si el edificio no existe", async () => {
-    expect(await createTenant("zzz", tenant())).toEqual({ ok: false, error: "El edificio no existe" });
+    expect(await createTenant(ctx, "zzz", tenant())).toEqual({ ok: false, error: "El edificio no existe" });
   });
 
   it("no elimina a quien tiene contratos", async () => {
-    await createTenant("a", tenant({ docNumber: "44444444" }));
+    await createTenant(ctx, "a", tenant({ docNumber: "44444444" }));
     const leased = await db.tenant.findFirstOrThrow({ where: { docNumber: "44444444" } });
     const unit = await db.unit.create({ data: { propertyId: "a", label: "101" } });
     await db.lease.create({
       data: { unitId: unit.id, tenantId: leased.id, startDate: new Date(), rentCents: 100000, status: "ENDED" },
     });
 
-    expect(await deleteTenant(leased.id)).toEqual({
+    expect(await deleteTenant(ctx, leased.id)).toEqual({
       ok: false,
       error: "No se puede eliminar: el inquilino tiene contratos",
     });
@@ -104,10 +109,10 @@ describe("padron por edificio", () => {
   });
 
   it("elimina a quien no tiene contratos", async () => {
-    await createTenant("a", tenant({ docNumber: "55555555" }));
+    await createTenant(ctx, "a", tenant({ docNumber: "55555555" }));
     const free = await db.tenant.findFirstOrThrow({ where: { docNumber: "55555555" } });
 
-    expect(await deleteTenant(free.id)).toEqual({ ok: true });
-    expect((await deleteTenant(free.id)).ok).toBe(false);
+    expect(await deleteTenant(ctx, free.id)).toEqual({ ok: true });
+    expect((await deleteTenant(ctx, free.id)).ok).toBe(false);
   });
 });
