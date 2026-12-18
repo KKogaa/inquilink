@@ -16,6 +16,69 @@ export type PagoValues = {
   numeroOrden?: string;
 };
 
+export function YaPagueForm({
+  periodo,
+  currency,
+  amountCents,
+  paidAt,
+}: {
+  periodo: string;
+  currency: string;
+  amountCents: string;
+  paidAt: string;
+}) {
+  const [estado, formAction, pending] = useActionState(savePago1683, null);
+  const values: Partial<Record<string, string>> = estado?.ok === false ? estado.values : {};
+
+  return (
+    <form action={formAction} noValidate className="flex flex-col gap-3">
+      <input type="hidden" name="periodo" value={periodo} />
+      <input type="hidden" name="currency" value={currency} />
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm">
+          Numero de orden de tu constancia
+          <input name="numeroOrden" defaultValue={values.numeroOrden} className={FIELD} />
+        </label>
+        <button
+          type="submit"
+          disabled={pending}
+          className="rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-50"
+        >
+          {pending ? "Guardando..." : "Ya pague"}
+        </button>
+      </div>
+      <details className="text-sm">
+        <summary className="cursor-pointer">Corregir monto o fecha</summary>
+        <div className="flex flex-wrap gap-3 pt-3">
+          <label className="grid gap-1">
+            Monto
+            <input
+              name="amountCents"
+              inputMode="decimal"
+              defaultValue={values.amountCents ?? amountCents}
+              className={FIELD}
+            />
+          </label>
+          <label className="grid gap-1">
+            Fecha de pago
+            <input
+              type="date"
+              name="paidAt"
+              defaultValue={values.paidAt ?? paidAt}
+              className={FIELD}
+            />
+          </label>
+        </div>
+      </details>
+      {estado?.ok === false && (
+        <span role="alert" className="text-sm text-rose-600">
+          {estado.error}
+        </span>
+      )}
+    </form>
+  );
+}
+
 export function PagoForm({ pago }: { pago: PagoValues }) {
   const [estado, formAction, pending] = useActionState(savePago1683, null);
   // Tras un error se conserva lo escrito: React reinicia el formulario al terminar la action.

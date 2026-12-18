@@ -10,7 +10,15 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const carpeta = mkdtempSync(join(tmpdir(), "inquilink-"));
 vi.stubEnv("DATABASE_URL", `file:${join(carpeta, "test.db")}`);
 const { deletePago1683, savePago1683 } = await import("@/app/sunat/pago-actions");
-const { compararConEstimado, estadoMes1683, estadoSinPago, getPagos1683 } = await import("@/lib/sunat-pago");
+const {
+  compararConEstimado,
+  diasParaVencer,
+  estadoMes1683,
+  estadoSinPago,
+  estadoTarjeta,
+  getPagos1683,
+  periodoAPagar,
+} = await import("@/lib/sunat-pago");
 const { reemplazarVencimientos } = await import("@/lib/sunat-vencimiento");
 
 beforeAll(async () => {
@@ -54,6 +62,30 @@ describe("estado sin pago", () => {
 
   it("es sin fecha si el periodo no tiene vencimiento", () => {
     expect(estadoSinPago(null, new Date("2027-02-19T05:00:00Z"))).toBe("sin fecha");
+  });
+});
+
+describe("tarjeta mensual", () => {
+  it("muestra el mes cuyo 1683 vence: el anterior en Lima", () => {
+    expect(periodoAPagar(new Date("2026-12-10T15:00:00Z"))).toEqual({ year: 2026, month: 11 });
+    expect(periodoAPagar(new Date("2027-01-01T04:00:00Z"))).toEqual({ year: 2026, month: 11 });
+    expect(periodoAPagar(new Date("2027-01-01T05:00:00Z"))).toEqual({ year: 2026, month: 12 });
+  });
+
+  it("cuenta los dias hasta el vencimiento con la fecha de Lima", () => {
+    const vence = new Date("2026-12-18");
+    expect(diasParaVencer(vence, new Date("2026-12-10T15:00:00Z"))).toBe(8);
+    expect(diasParaVencer(vence, new Date("2026-12-19T15:00:00Z"))).toBe(-1);
+  });
+
+  it("distingue pendiente, parcial y pagado", () => {
+    const pago = (amountCents: number) => ({ amountCents, paidAt: new Date("2026-12-12") });
+    expect(estadoTarjeta(125_000, [])).toEqual({ tipo: "pendiente" });
+    expect(estadoTarjeta(125_000, [pago(100_000)])).toEqual({ tipo: "parcial", pagadoCents: 100_000 });
+    expect(estadoTarjeta(125_000, [pago(100_000), pago(25_000)])).toEqual({
+      tipo: "pagado",
+      fecha: new Date("2026-12-12"),
+    });
   });
 });
 

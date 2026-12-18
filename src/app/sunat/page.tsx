@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { requireOwner, UnauthorizedError } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
-import { currentPeriod, formatPeriod, parsePeriodKey, periodKey } from "@/lib/period";
+import { formatPeriod, parsePeriodKey, periodKey } from "@/lib/period";
 import { getProperties } from "@/lib/queries";
 import { rentaRecibidaPorMes, type RentaMoneda } from "@/lib/tax";
-import { PagoSeccion } from "./pago-seccion";
+import { periodoAPagar } from "@/lib/sunat-pago";
+import { PagoSeccion, TarjetaMensual } from "./pago-seccion";
 
 export default async function SunatPage({ searchParams }: PageProps<"/sunat">) {
   try {
@@ -15,7 +16,7 @@ export default async function SunatPage({ searchParams }: PageProps<"/sunat">) {
   }
 
   const { periodo, edificio } = await searchParams;
-  const period = parsePeriodKey(String(periodo ?? "")) ?? currentPeriod();
+  const period = parsePeriodKey(String(periodo ?? "")) ?? periodoAPagar(new Date());
   const key = periodKey(period);
 
   const properties = await getProperties();
@@ -56,6 +57,11 @@ export default async function SunatPage({ searchParams }: PageProps<"/sunat">) {
         </form>
       </section>
 
+      <TarjetaMensual period={period} />
+
+      <details className="flex flex-col gap-8">
+        <summary className="cursor-pointer text-sm font-medium">Ver detalle</summary>
+        <div className="flex flex-col gap-8 pt-4">
       {properties.length > 1 && (
         <nav className="flex flex-wrap gap-2">
           {filtros.map((filtro) => (
@@ -82,6 +88,8 @@ export default async function SunatPage({ searchParams }: PageProps<"/sunat">) {
       ))}
 
       <PagoSeccion period={period} />
+        </div>
+      </details>
     </div>
   );
 }

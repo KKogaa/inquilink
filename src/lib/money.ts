@@ -18,6 +18,15 @@ export function centsToAmount(cents: number): number {
 
 const LOCALE = "es-PE";
 
+/** Como formatMoney, pero sin decimales cuando el monto es entero: "S/ 1,250". */
+export function formatMoneyCorto(cents: number, currency: Currency): string {
+  return new Intl.NumberFormat(LOCALE, {
+    style: "currency",
+    currency,
+    minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
+  }).format(centsToAmount(cents));
+}
+
 export function formatMoney(cents: number, currency: Currency): string {
   return new Intl.NumberFormat(LOCALE, {
     style: "currency",

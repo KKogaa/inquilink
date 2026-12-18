@@ -10,6 +10,10 @@ export function currentPeriod(today: Date = new Date()): Period {
   return { year: today.getFullYear(), month: today.getMonth() + 1 };
 }
 
+export function monthName({ month }: Period): string {
+  return MONTHS_ES[month - 1];
+}
+
 export function formatPeriod({ year, month }: Period): string {
   return `${MONTHS_ES[month - 1]} ${year}`;
 }
