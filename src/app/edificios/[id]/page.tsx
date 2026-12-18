@@ -10,7 +10,7 @@ export default async function BuildingPage({ params }: PageProps<"/edificios/[id
   try {
     await requireOwner();
   } catch (error) {
-    if (error instanceof UnauthorizedError) return <NoAccess />;
+    if (error instanceof UnauthorizedError) return <NoAccess message={error.message} />;
     throw error;
   }
   const { id } = await params;

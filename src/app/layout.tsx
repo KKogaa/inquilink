@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { ClerkProvider, Show, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
 import { esES } from "@clerk/localizations";
 import { NavMenu } from "@/components/nav-menu";
+import { rolActual } from "@/lib/auth";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -21,7 +22,8 @@ export const metadata: Metadata = {
   description: "Control de alquileres y pagos de inquilinos",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const esDueno = (await rolActual()) === "OWNER";
   return (
     <html
       lang="es-PE"
@@ -44,7 +46,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   Edificios
                 </Link>
               </Show>
-              <Link href="/resumen" className="text-sm">Resumen anual</Link>
+              {esDueno && <Link href="/resumen" className="text-sm">Resumen anual</Link>}
+              {esDueno && <Link href="/colaboradores" className="text-sm">Colaboradores</Link>}
               <Link href="/sunat" className="text-sm">SUNAT</Link>
               <Link href="/sunat/anual" className="text-sm">SUNAT anual</Link>
               <Link href="/sunat/configuracion" className="text-sm hover:underline">Config. SUNAT</Link>

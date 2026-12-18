@@ -35,8 +35,11 @@ Sin claves de Clerk validas la app no arranca: toda ruta distinta de `/sign-in` 
    conviene poner los dos:
    - En el panel de Clerk: *User & Authentication → Restrictions → Sign-up mode: Restricted*,
      e invita tu propio correo.
-   - En `.env`: `INQUILINK_ALLOWED_EMAILS="tucorreo@ejemplo.com"`. Si la lista esta vacia,
-     cualquier cuenta autenticada entra.
+   - En `.env`: `INQUILINK_ALLOWED_EMAILS="tucorreo@ejemplo.com"`. Es la lista del dueno y
+     no se edita desde la app. Si esta vacia, en desarrollo cualquier cuenta autenticada entra;
+     en produccion (`NODE_ENV=production`) no entra nadie y la pagina avisa que hay que definirla.
+   - Los colaboradores se invitan desde `/colaboradores` (solo el dueno): se guardan en la base y
+     Clerk les envia el correo de invitacion, asi que el registro puede seguir en *Restricted*.
 
 Como esta armado:
 

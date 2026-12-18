@@ -32,7 +32,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   try {
     await requireOwner();
   } catch (error) {
-    if (error instanceof UnauthorizedError) return <NoAccess />;
+    if (error instanceof UnauthorizedError) return <NoAccess message={error.message} />;
     throw error;
   }
 

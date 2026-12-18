@@ -229,3 +229,14 @@ model SunatPago {
 
   @@index([periodYear, periodMonth])
 }
+
+/// Persona invitada por el dueno. El dueno no vive aqui: sale de INQUILINK_ALLOWED_EMAILS.
+model Colaborador {
+  id                String    @id @default(cuid())
+  email             String    @unique
+  invitedAt         DateTime  @default(now())
+  invitedBy         String
+  clerkInvitationId String?
+  /// Primer ingreso con el correo verificado; mientras sea null la invitacion esta pendiente.
+  primerAccesoAt    DateTime?
+}
