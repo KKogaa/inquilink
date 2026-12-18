@@ -3,6 +3,7 @@ import { estadoCobranza, listarCargosHerramienta, listarGarantias, listarPagosHe
 import { listarEdificios } from "./edificios";
 import { estimadoSunatMes, resumenSunatAnual } from "./sunat";
 import { generarCargos, registrarMovimientoGarantia, registrarPago, registrarSalida } from "./escritura-cobranza";
+import { crearContrato, crearInquilino, registrarPago1683Herramienta } from "./creacion";
 import { listarContratosHerramienta, listarInquilinos, listarUnidades, verContrato, verInquilino } from "./padron";
 
 export const HERRAMIENTAS: Herramienta[] = [
@@ -22,4 +23,7 @@ export const HERRAMIENTAS: Herramienta[] = [
   registrarMovimientoGarantia,
   registrarSalida,
   generarCargos,
+  crearInquilino,
+  crearContrato,
+  registrarPago1683Herramienta,
 ];
