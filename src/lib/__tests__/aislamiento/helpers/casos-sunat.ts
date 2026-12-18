@@ -123,6 +123,20 @@ export const CASOS_SUNAT: Record<string, Caso> = {
     rechazo: (r) => r === "vencido",
     exito: (r) => r === "pagado",
   },
+  "sunat-aviso.ts#getAvisos1683": {
+    async ejecutar(ctx) {
+      return (await import("@/lib/sunat-aviso")).getAvisos1683(ctx, AHORA);
+    },
+    rechazo: (r) => (r as { avisos: { tipo: string; montos: unknown[] }[] }).avisos.every(({ montos }) => montos.length === 1),
+    exito: (r) => (r as { avisos: unknown[] }).avisos.length === 0,
+  },
+  "sunat-aviso.ts#primerPeriodoConCobros": {
+    async ejecutar(ctx) {
+      return (await import("@/lib/sunat-aviso")).primerPeriodoConCobros(ctx);
+    },
+    rechazo: (r) => comoJson(r) === comoJson({ year: 2026, month: 1 }),
+    exito: (r) => comoJson(r) === comoJson({ year: 2026, month: 1 }),
+  },
   "tax.ts#rentaRecibidaPorMes": {
     async ejecutar(ctx, ids) {
       return (await import("@/lib/tax")).rentaRecibidaPorMes(ctx, 2026, 1, { propertyId: ids.edificio });

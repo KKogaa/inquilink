@@ -118,11 +118,13 @@ describe("cifras de SUNAT de B", () => {
   });
 
   it("el aviso del tablero ignora los pagos de A", async () => {
-    const { getAviso1683 } = await import("@/lib/sunat-aviso");
+    const { getAvisos1683 } = await import("@/lib/sunat-aviso");
     const { a, b } = mundo;
     const ahora = new Date("2026-03-15T17:00:00Z");
-    expect(await getAviso1683(a.ctx, ahora)).toEqual({ tipo: "por vencer", period: { year: 2026, month: 2 }, dueDate: new Date("2026-03-17") });
-    expect(await getAviso1683(b.ctx, ahora)).toBeNull();
+    expect((await getAvisos1683(a.ctx, ahora)).avisos).toEqual([]);
+    expect((await getAvisos1683(b.ctx, ahora)).avisos).toEqual([
+      { tipo: "vencido", period: { year: 2026, month: 1 }, dueDate: new Date("2026-02-25"), montos: [{ currency: "PEN", cents: 7500 }] },
+    ]);
   });
 
   it("la seccion de pago de /sunat muestra solo los pagos de cada grupo", async () => {
