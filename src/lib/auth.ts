@@ -33,13 +33,17 @@ export class UnauthorizedError extends Error {
 export async function requireOwner(): Promise<{ userId: string; email: string | null }> {
   const { userId } = await auth.protect();
 
-  const list = allowedEmails();
   const user = await currentUser();
   const email = user?.primaryEmailAddress?.emailAddress?.toLowerCase() ?? null;
+  assertEmailPermitido(email);
 
+  return { userId, email };
+}
+
+/** Lista blanca de correos: la comparten `requireOwner()` y `requireOwnerMcp()`. */
+export function assertEmailPermitido(email: string | null): void {
+  const list = allowedEmails();
   if (list.length > 0 && (!email || !list.includes(email))) {
     throw new UnauthorizedError("Esta cuenta no tiene acceso a Inquilink");
   }
-
-  return { userId, email };
 }
