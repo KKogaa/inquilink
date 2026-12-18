@@ -1,13 +1,8 @@
-<<<<<<< HEAD
 import Link from "next/link";
 import type { ContextoGrupo } from "@/lib/grupo";
 import { formatMoneyCorto } from "@/lib/money";
 import { listUnitsWithOccupancy, type OcupacionUnidad } from "@/lib/unidades";
-import { DeleteUnitForm, UnitForm } from "./unit-forms";
-=======
-import { listUnits } from "@/lib/unidades";
 import { BulkUnitsForm, DeleteUnitForm, UnitForm } from "./unit-forms";
->>>>>>> 4ef680a (feat(unidades): alta masiva de unidades por piso)
 
 export async function UnitSection({
   ctx,

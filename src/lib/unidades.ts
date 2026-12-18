@@ -253,7 +253,7 @@ export async function deleteUnit(ctx: ContextoGrupo, id: string): Promise<UnitRe
   return exists ? { ok: false, error: "No se puede eliminar: la unidad tiene contratos" } : UNIDAD_NO_EXISTE;
 }
 
-const EDIFICIO_NO_EXISTE: UnitResult = { ok: false, error: "El edificio no existe" };
+const EDIFICIO_NO_EXISTE = { ok: false, error: "El edificio no existe" } as const;
 const UNIDAD_NO_EXISTE: UnitResult = { ok: false, error: "La unidad no existe" };
 
 const SAVE_ERRORS: Partial<Record<string, Extract<UnitResult, { ok: false }>>> = {
