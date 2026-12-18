@@ -18,11 +18,6 @@ export function listColaboradores() {
   return db.colaborador.findMany({ orderBy: { invitedAt: "desc" } });
 }
 
-/**
- * Registra al colaborador y pide a Clerk que envie la invitacion. Clerk va primero: si
- * falla no queda registro. `ignoreExisting` evita el error cuando el correo ya tiene
- * cuenta en Clerk; esa persona entra con su sesion de siempre.
- */
 export async function invitarColaborador(
   entrada: { email: string },
   invitadoPor: string | null,

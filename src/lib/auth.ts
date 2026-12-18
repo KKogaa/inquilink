@@ -5,10 +5,6 @@ export type Rol = "OWNER" | "COLABORADOR";
 
 export type Acceso = { userId: string; email: string | null; rol: Rol };
 
-/**
- * Lista de correos del dueno, separada por comas en INQUILINK_ALLOWED_EMAILS.
- * Es la unica fuente del dueno: no se edita desde la app.
- */
 export function correosDueno(): string[] {
   return (process.env.INQUILINK_ALLOWED_EMAILS ?? "")
     .split(",")
@@ -16,7 +12,6 @@ export function correosDueno(): string[] {
     .filter(Boolean);
 }
 
-/** La cuenta tiene sesion pero no tiene acceso (o no lo tiene a este recurso). */
 export class UnauthorizedError extends Error {
   constructor(message = "No autorizado") {
     super(message);
@@ -52,23 +47,12 @@ async function resolverAcceso(userId: string): Promise<Acceso> {
   return { userId, email, rol: "COLABORADOR" };
 }
 
-/**
- * Puerta unica de acceso para dueno y colaboradores. `auth.protect()` manda a /sign-in a
- * quien no tenga sesion (y responde 404 si la peticion no es de documento, como una Server
- * Action).
- *
- * Va en **cada** pagina y Server Action: el proxy ya no protege por ruta, y ademas
- * las actions son alcanzables por POST directo sin pasar por la UI.
- *
- * Ojo: `auth.protect()` redirige lanzando un error especial de Next, asi que quien
- * llame a esto no debe envolverlo en un catch generico. Captura solo UnauthorizedError.
- */
+/** Va en cada pagina y action. No lo envuelvas en un catch generico: `auth.protect()` redirige lanzando; captura solo UnauthorizedError. */
 export async function requireOwner(): Promise<Acceso> {
   const { userId } = await auth.protect();
   return resolverAcceso(userId);
 }
 
-/** Igual que requireOwner, pero solo deja pasar al dueno (invitar, SUNAT, resumen anual). */
 export async function requireDueno(): Promise<Acceso> {
   const acceso = await requireOwner();
   if (acceso.rol !== "OWNER") {
@@ -77,7 +61,6 @@ export async function requireDueno(): Promise<Acceso> {
   return acceso;
 }
 
-/** Rol de quien mira la pagina, sin redirigir ni fallar: para decidir que enlaces mostrar. */
 export async function rolActual(): Promise<Rol | null> {
   const { userId } = await auth();
   if (!userId) return null;
