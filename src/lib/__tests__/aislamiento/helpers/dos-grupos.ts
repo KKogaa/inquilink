@@ -15,6 +15,8 @@ export type Mundo = {
     cambioRenta: string;
     sunatPago: string;
     vencimiento: string;
+    orden: string;
+    foto: string;
   };
   /** RUC del grupo; los dos terminan en grupos distintos del cronograma. */
   ruc: string;
@@ -80,6 +82,12 @@ async function sembrar(db: typeof Db, letra: "A" | "B"): Promise<Mundo> {
   const vencimiento = await db.sunatVencimiento.create({
     data: { grupoId: grupo.id, year: 2026, month: 1, dueDate: new Date(letra === "A" ? "2026-02-24" : "2026-02-25") },
   });
+  const orden = await db.maintenanceOrder.create({
+    data: { unitId: unidad.id, title: `Reparacion ${marca}`, category: "OTHER", priority: "NORMAL", status: "REPORTED", reportedAt: new Date("2026-02-01") },
+  });
+  const foto = await db.unitPhoto.create({
+    data: { unitId: unidad.id, pathname: `unidades/${marca}.jpg`, contentType: "image/jpeg", sizeBytes: 1000, sortOrder: 0 },
+  });
 
   return {
     marca,
@@ -97,6 +105,8 @@ async function sembrar(db: typeof Db, letra: "A" | "B"): Promise<Mundo> {
       cambioRenta: cambioRenta.id,
       sunatPago: sunatPago.id,
       vencimiento: vencimiento.id,
+      orden: orden.id,
+      foto: foto.id,
     },
   };
 }

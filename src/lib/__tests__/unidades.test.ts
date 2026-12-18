@@ -128,6 +128,22 @@ describe("unidades", () => {
     expect(await unidades.listUnits(ctx, building.id)).toHaveLength(1);
   });
 
+  it.each([
+    ["fotos", (unitId: string) => db.unitPhoto.create({ data: { unitId, pathname: "a.jpg", contentType: "image/jpeg", sizeBytes: 1, sortOrder: 0 } })],
+    ["reparaciones", (unitId: string) => db.maintenanceOrder.create({ data: { unitId, title: "x", category: "OTHER", priority: "LOW", status: "REPORTED", reportedAt: new Date() } })],
+  ])("no elimina una unidad con %s", async (_nombre, crear) => {
+    const building = await nuevoEdificio();
+    await unidades.createUnit(ctx, building.id, datos());
+    const [unit] = await unidades.listUnits(ctx, building.id);
+    await crear(unit.id);
+
+    expect(await unidades.deleteUnit(ctx, unit.id)).toEqual({
+      ok: false,
+      error: "Borra antes sus fotos y reparaciones",
+    });
+    expect(await unidades.listUnits(ctx, building.id)).toHaveLength(1);
+  });
+
   it("elimina una unidad sin contratos", async () => {
     const building = await nuevoEdificio();
     await unidades.createUnit(ctx, building.id, datos());

@@ -10,6 +10,8 @@ export async function huellaDeGrupo(db: typeof Db, grupoId: string): Promise<str
       units: {
         orderBy: { id: "asc" },
         include: {
+          photos: { orderBy: { id: "asc" } },
+          maintenanceOrders: { orderBy: { id: "asc" } },
           leases: {
             orderBy: { id: "asc" },
             include: {

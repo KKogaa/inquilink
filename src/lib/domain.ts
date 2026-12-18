@@ -12,7 +12,17 @@ export const PAYMENT_METHODS = ["CASH", "TRANSFER", "YAPE", "PLIN", "DEPOSIT", "
 /** Movimientos de la garantia: recibida, devuelta al inquilino, o retenida por el dueno. */
 export const DEPOSIT_MOVEMENT_TYPES = ["RECEIVED", "REFUNDED", "RETAINED"] as const;
 
+export const REPAIR_STATUSES = ["REPORTED", "IN_PROGRESS", "RESOLVED", "CANCELLED"] as const;
+export const REPAIR_CATEGORIES = ["PLUMBING", "ELECTRICAL", "PAINT", "APPLIANCE", "STRUCTURAL", "OTHER"] as const;
+export const REPAIR_PRIORITIES = ["LOW", "NORMAL", "URGENT"] as const;
+/** Quien paga la reparacion: el dueno o el inquilino. */
+export const REPAIR_PAYERS = ["OWNER", "TENANT"] as const;
+
 export type Currency = (typeof CURRENCIES)[number];
+export type RepairStatus = (typeof REPAIR_STATUSES)[number];
+export type RepairCategory = (typeof REPAIR_CATEGORIES)[number];
+export type RepairPriority = (typeof REPAIR_PRIORITIES)[number];
+export type RepairPayer = (typeof REPAIR_PAYERS)[number];
 export type Rol = (typeof ROLES)[number];
 export type DocType = (typeof DOC_TYPES)[number];
 export type LeaseStatus = (typeof LEASE_STATUSES)[number];
@@ -27,6 +37,37 @@ export const leaseStatusSchema = z.enum(LEASE_STATUSES);
 export const chargeTypeSchema = z.enum(CHARGE_TYPES);
 export const paymentMethodSchema = z.enum(PAYMENT_METHODS);
 export const depositMovementTypeSchema = z.enum(DEPOSIT_MOVEMENT_TYPES);
+export const repairStatusSchema = z.enum(REPAIR_STATUSES);
+export const repairCategorySchema = z.enum(REPAIR_CATEGORIES);
+export const repairPrioritySchema = z.enum(REPAIR_PRIORITIES);
+export const repairPayerSchema = z.enum(REPAIR_PAYERS);
+
+export const REPAIR_STATUS_LABEL: Record<RepairStatus, string> = {
+  REPORTED: "Reportada",
+  IN_PROGRESS: "En curso",
+  RESOLVED: "Resuelta",
+  CANCELLED: "Cancelada",
+};
+
+export const REPAIR_CATEGORY_LABEL: Record<RepairCategory, string> = {
+  PLUMBING: "Gasfiteria",
+  ELECTRICAL: "Electricidad",
+  PAINT: "Pintura",
+  APPLIANCE: "Electrodomestico",
+  STRUCTURAL: "Estructural",
+  OTHER: "Otro",
+};
+
+export const REPAIR_PRIORITY_LABEL: Record<RepairPriority, string> = {
+  LOW: "Baja",
+  NORMAL: "Normal",
+  URGENT: "Urgente",
+};
+
+export const REPAIR_PAYER_LABEL: Record<RepairPayer, string> = {
+  OWNER: "Propietario",
+  TENANT: "Inquilino",
+};
 
 export function chargePaidCents(charge: {
   currency: string;
