@@ -43,9 +43,11 @@ export function RucForm({ ruc }: { ruc: string | null }) {
 export function VencimientosForm({
   anio,
   fechas,
+  tieneRuc = false,
 }: {
   anio: number;
   fechas: Partial<Record<number, Date>>;
+  tieneRuc?: boolean;
 }) {
   const [estado, formAction, pending] = useActionState(saveVencimientos, null);
 
@@ -62,7 +64,7 @@ export function VencimientosForm({
             className={FIELD}
           />
           <span className="text-black/60 dark:text-white/60">
-            {textoVencimiento(fechas[month] ?? null)}
+            {textoVencimiento(fechas[month] ?? null, { year: anio, tieneRuc })}
           </span>
         </label>
       ))}

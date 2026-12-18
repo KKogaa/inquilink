@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { formatDate } from "./period";
+import { cronogramaPublicado } from "./sunat-cronograma";
 
 export const URL_CRONOGRAMA_SUNAT = "https://www.sunat.gob.pe/orientacion/cronogramas/index.html";
 
@@ -20,6 +21,13 @@ export const fechaOpcionalSchema = z
   .union([z.literal(""), z.iso.date("Fecha invalida")])
   .transform((value) => (value === "" ? null : new Date(value)));
 
-export function textoVencimiento(fecha: Date | null): string {
-  return fecha ? formatDate(fecha) : "sin fecha";
+export function textoVencimiento(
+  fecha: Date | null,
+  contexto?: { year: number; tieneRuc: boolean },
+): string {
+  if (fecha) return formatDate(fecha);
+  if (contexto?.tieneRuc && !cronogramaPublicado(contexto.year)) {
+    return "SUNAT aun no publica el cronograma de ese mes";
+  }
+  return "sin fecha";
 }
