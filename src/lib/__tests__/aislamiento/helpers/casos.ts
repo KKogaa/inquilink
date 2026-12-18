@@ -35,7 +35,6 @@ const terminosContrato = (ids: IdsCaso) => ({
   dueDay: 5,
 });
 
-/** Un alta que falla devuelve "Clase: mensaje"; la que prospera, "ok". */
 async function resultadoDeAlta(alta: () => Promise<unknown>): Promise<string> {
   try {
     await alta();
@@ -225,7 +224,6 @@ export const CASOS_AISLAMIENTO: Record<string, Caso> = {
       return (await import("@/lib/tenants")).deleteTenant(ctx, ids.inquilino);
     },
     rechazo: (r) => comoJson(r) === comoJson({ ok: false, error: "El inquilino no existe" }),
-    // A tiene un contrato: no se borra, pero la respuesta prueba que lo encontro.
     exito: (r) => (r as { error?: string }).error === "No se puede eliminar: el inquilino tiene contratos",
     igualAlDesconocido: true,
   },
@@ -368,7 +366,6 @@ export const CASOS_AISLAMIENTO: Record<string, Caso> = {
         endDate: new Date("2026-12-01"),
       });
       if (guardado) {
-        // El control positivo termina el contrato de A: se reabre para los casos siguientes.
         const { db } = await import("@/lib/db");
         await db.lease.update({
           where: { id: ids.contrato },
@@ -410,7 +407,6 @@ export const CASOS_AISLAMIENTO: Record<string, Caso> = {
       return resultadoDeAlta(() => import("@/lib/queries").then((q) => q.createLease(ctx, terminosContrato(ids))));
     },
     rechazo: (r) => comoJson(r) === comoJson("RecursoNoExisteError: La unidad no existe"),
-    // La unidad de A ya esta ocupada: el cruce de fechas prueba que la unidad y el inquilino si se encontraron.
     exito: (r) => r === "LeaseOverlapError",
     igualAlDesconocido: true,
   },

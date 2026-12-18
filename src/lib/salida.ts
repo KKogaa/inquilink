@@ -39,7 +39,6 @@ export async function prepararSalida(
   };
 }
 
-/** Falso (sin escribir) si el contrato no es del grupo. */
 export async function guardarSalida(ctx: ContextoGrupo, salida: SalidaPreparada): Promise<boolean> {
   const { count } = await db.lease.updateMany({
     where: { id: salida.leaseId, ...whereContrato(ctx) },

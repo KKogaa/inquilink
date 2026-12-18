@@ -76,7 +76,6 @@ export async function prepararMovimientoGarantia(
   };
 }
 
-/** Falso (sin escribir) si el contrato no es del grupo. */
 export async function guardarMovimientoGarantia(
   ctx: ContextoGrupo,
   movimiento: MovimientoGarantiaPreparado,

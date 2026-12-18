@@ -92,7 +92,6 @@ export async function prepararPago(
   };
 }
 
-/** Falso (sin escribir) si el contrato o el cargo no son del grupo. */
 export async function guardarPago(ctx: ContextoGrupo, pago: PagoPreparado): Promise<boolean> {
   const lease = await db.lease.findFirst({
     where: { id: pago.leaseId, ...whereContrato(ctx) },
