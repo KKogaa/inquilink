@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "../db";
 import type { ContextoGrupo } from "../grupo";
 import { startLease } from "../queries";
-import { rentaRecibidaPorMes } from "../tax";
+import { rentaPorContratoMes, rentaRecibidaPorMes } from "../tax";
 
 const carpeta = vi.hoisted(() => ({ dir: "" }));
 
@@ -90,6 +90,33 @@ beforeAll(async () => {
 afterAll(async () => {
   await db.$disconnect();
   rmSync(carpeta.dir, { recursive: true, force: true });
+});
+
+describe("rentaPorContratoMes", () => {
+  it("lista una fila por contrato con inquilino, unidad y 5% al sol entero, sin mezclar monedas", async () => {
+    const [pen, usd] = await rentaPorContratoMes(ctx, 2026, 9);
+
+    expect(pen).toMatchObject({
+      currency: "PEN",
+      contratos: [
+        { tenantName: "Inquilino Norte", propertyName: "Norte", unitLabel: "101", baseCents: 123_450, estimadoCents: 6_200 },
+      ],
+    });
+    expect(usd).toMatchObject({
+      currency: "USD",
+      contratos: [{ propertyName: "Sur", baseCents: 50_000, estimadoCents: 2_500 }],
+    });
+  });
+
+  it("omite el contrato que solo pago otros cargos o nada", async () => {
+    expect(await rentaPorContratoMes(ctx, 2026, 10)).toEqual([]);
+    expect(await rentaPorContratoMes(ctx, 2025, 1)).toEqual([]);
+  });
+
+  it("filtra por edificio", async () => {
+    const monedas = await rentaPorContratoMes(ctx, 2026, 9, { propertyId: sur.id });
+    expect(monedas.map((m) => m.currency)).toEqual(["USD"]);
+  });
 });
 
 describe("rentaRecibidaPorMes", () => {

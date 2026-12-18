@@ -135,7 +135,11 @@ export const CASOS_SUNAT: Record<string, Caso> = {
       return (await import("@/lib/sunat-aviso")).primerPeriodoConCobros(ctx);
     },
     rechazo: (r) => comoJson(r) === comoJson({ year: 2026, month: 1 }),
-    exito: (r) => comoJson(r) === comoJson({ year: 2026, month: 1 }),
+    // Otros casos (pagos.ts#guardarPago) agregan pagos anteriores al sembrado a A: basta con no ser posterior.
+    exito: (r) => {
+      const periodo = r as { year: number; month: number } | null;
+      return periodo !== null && periodo.year * 12 + periodo.month <= 2026 * 12 + 1;
+    },
   },
   "tax.ts#rentaRecibidaPorMes": {
     async ejecutar(ctx, ids) {
@@ -143,6 +147,14 @@ export const CASOS_SUNAT: Record<string, Caso> = {
     },
     rechazo: (r) => (r as { baseCents: number }[]).every((moneda) => moneda.baseCents === 0),
     exito: (r) => (r as { currency: string; baseCents: number }[]).find((moneda) => moneda.currency === "PEN")?.baseCents === 150000,
+    igualAlDesconocido: true,
+  },
+  "tax.ts#rentaPorContratoMes": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/tax")).rentaPorContratoMes(ctx, 2026, 1, { propertyId: ids.edificio });
+    },
+    rechazo: (r) => (r as unknown[]).length === 0,
+    exito: (r) => (r as { currency: string; contratos: { baseCents: number }[] }[]).find((m) => m.currency === "PEN")?.contratos[0]?.baseCents === 150000,
     igualAlDesconocido: true,
   },
   "resumen-anual-queries.ts#getPagosDelAnio": {
