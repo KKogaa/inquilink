@@ -278,6 +278,8 @@ export class LeaseOverlapError extends Error {
   }
 }
 
+export type Resultado<T> = { ok: true; valor: T } | { ok: false; error: string };
+
 export type RentTerms = {
   rentCents: number;
   rentChanges: { effectiveYear: number; effectiveMonth: number; rentCents: number }[];
