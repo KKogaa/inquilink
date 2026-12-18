@@ -135,7 +135,11 @@ export const CASOS_SUNAT: Record<string, Caso> = {
       return (await import("@/lib/sunat-aviso")).primerPeriodoConCobros(ctx);
     },
     rechazo: (r) => comoJson(r) === comoJson({ year: 2026, month: 1 }),
-    exito: (r) => comoJson(r) === comoJson({ year: 2026, month: 1 }),
+    // Otros casos (pagos.ts#guardarPago) agregan pagos anteriores al sembrado a A: basta con no ser posterior.
+    exito: (r) => {
+      const periodo = r as { year: number; month: number } | null;
+      return periodo !== null && periodo.year * 12 + periodo.month <= 2026 * 12 + 1;
+    },
   },
   "tax.ts#rentaRecibidaPorMes": {
     async ejecutar(ctx, ids) {
