@@ -272,3 +272,40 @@ describe("listUnitsWithOccupancy", () => {
     return unidades.listUnitsWithOccupancy(ctx, { propertyId });
   }
 });
+
+describe("alta masiva de unidades", () => {
+  const bulk = (cambios = {}) =>
+    unidades.bulkUnitsSchema.parse({ desde: "1", hasta: "4", porPiso: "3", ...cambios });
+
+  it("genera piso*100+n con su piso", () => {
+    const filas = unidades.bulkUnitLabels(bulk());
+    expect(filas).toHaveLength(12);
+    expect(filas[0]).toEqual({ label: "101", floor: 1 });
+    expect(filas[11]).toEqual({ label: "403", floor: 4 });
+  });
+
+  it("rechaza rangos invertidos y mas de 200 unidades", () => {
+    expect(unidades.bulkUnitsSchema.safeParse({ desde: "5", hasta: "2", porPiso: "3" }).success).toBe(false);
+    expect(unidades.bulkUnitsSchema.safeParse({ desde: "1", hasta: "30", porPiso: "7" }).success).toBe(false);
+    expect(unidades.bulkUnitsSchema.safeParse({ desde: "1", hasta: "2", porPiso: "x" }).success).toBe(false);
+  });
+
+  it("marca las existentes en la vista previa y crea solo el resto", async () => {
+    const edificio = await nuevoEdificio();
+    await db.unit.create({ data: { propertyId: edificio.id, label: "201", floor: 2 } });
+
+    const vista = await unidades.previewUnitsBulk(ctx, edificio.id, bulk());
+    expect(vista?.filter((fila) => fila.exists).map((fila) => fila.label)).toEqual(["201"]);
+
+    const result = await unidades.createUnitsBulk(ctx, edificio.id, bulk());
+    expect(result).toEqual({ ok: true, created: 11, skipped: 1 });
+    expect(await db.unit.count({ where: { propertyId: edificio.id } })).toBe(12);
+    expect((await db.unit.findFirst({ where: { propertyId: edificio.id, label: "403" } }))?.floor).toBe(4);
+  });
+
+  it("no crea ninguna si el edificio no existe", async () => {
+    const result = await unidades.createUnitsBulk(ctx, "no-existe", bulk());
+    expect(result.ok).toBe(false);
+    expect(await db.unit.count({ where: { propertyId: "no-existe" } })).toBe(0);
+  });
+});

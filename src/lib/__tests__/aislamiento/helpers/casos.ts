@@ -18,6 +18,8 @@ export type Caso = {
 const datosEdificio = { name: "Edificio de prueba", address: "Calle 1", district: null, notes: null };
 const datosUnidad = { label: "CASO-1", floor: null, bedrooms: null, area: null, notes: null };
 
+const datosMasivo = { desde: 9, hasta: 9, porPiso: 1 };
+
 const comoJson = (valor: unknown) => JSON.stringify(valor);
 
 /** Clave: "archivo#funcion", igual que las que detecta estatico.test.ts. */
@@ -123,6 +125,22 @@ export const CASOS_AISLAMIENTO: Record<string, Caso> = {
     rechazo: (r) => comoJson(r) === comoJson({ ok: false, error: "La unidad no existe" }),
     // A tiene un contrato: no se borra, pero la respuesta prueba que la encontro.
     exito: (r) => (r as { error?: string }).error === "No se puede eliminar: la unidad tiene contratos",
+    igualAlDesconocido: true,
+  },
+  "unidades.ts#previewUnitsBulk": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/unidades")).previewUnitsBulk(ctx, ids.edificio, datosMasivo);
+    },
+    rechazo: (r) => r === null,
+    exito: (r) => Array.isArray(r),
+    igualAlDesconocido: true,
+  },
+  "unidades.ts#createUnitsBulk": {
+    async ejecutar(ctx, ids) {
+      return (await import("@/lib/unidades")).createUnitsBulk(ctx, ids.edificio, datosMasivo);
+    },
+    rechazo: (r) => comoJson(r) === comoJson({ ok: false, error: "El edificio no existe" }),
+    exito: (r) => (r as { ok: boolean }).ok === true,
     igualAlDesconocido: true,
   },
   "queries.ts#getProperties": {
